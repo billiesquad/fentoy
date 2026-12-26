@@ -1,18 +1,11 @@
-"""fent / fentoy brand asset generator.
+"""fentoy brand asset generator.
 
-Draws the fern-leaf logo and wordmark procedurally (no external art needed) and
-writes every icon / theme asset used by the fentoy rebrand of Ventoy.
-
-Editions:
-  fentoy  - standard edition. "fent" in green, "oy" in yellow, forest/lake
-            background (download (3).jfif).
-  fent    - Billie edition. all-green "fent" wordmark, Billie Eilish photo
-            background.
+Draws the fern-leaf logo and "fentoy" wordmark (green "fent" + yellow "oy")
+procedurally and writes every icon / theme asset used by the fentoy rebrand.
 
 Usage:
-  python brand.py                 # render previews into assets/
-  python brand.py build [edition] # write out/<edition>/...
-  python brand.py all             # both editions
+  python brand.py          # render previews into assets/
+  python brand.py build    # write out/fentoy/...
 """
 import math
 import os
@@ -38,7 +31,6 @@ GREEN_STOPS = [(0.0, (190, 242, 100)), (0.32, (74, 222, 128)), (0.68, (34, 197, 
 YELLOW_STOPS = [(0.0, (254, 249, 195)), (0.30, (253, 224, 71)), (0.68, (250, 204, 21)), (1.0, (217, 150, 6))]
 LEAF_STOPS = [(0.0, (190, 242, 100)), (0.35, (74, 222, 128)), (0.72, (34, 197, 94)), (1.0, (5, 150, 105))]
 
-BILLIE_PHOTO = r"C:\Users\olive\Downloads\billie-eilish-7680x5120-9783.jpg"
 FOREST_PHOTO = r"C:\Users\olive\Downloads\download (3).jfif"
 
 
@@ -157,7 +149,7 @@ def fern_logo(size, stops=None, glow=False):
     return grad
 
 
-def app_icon(size, edition="fentoy", inner=0.72):
+def app_icon(size, inner=0.72):
     """Rounded-square dark green app icon with the fern leaf."""
     ss = 3
     S = max(size, 32) * ss
@@ -167,13 +159,12 @@ def app_icon(size, edition="fentoy", inner=0.72):
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, S - 1, S - 1), radius=int(S * 0.22), fill=255)
     base.paste(sq, (0, 0), mask)
     rim = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    rim_col = (250, 204, 21, 190) if edition == "fentoy" else (52, 211, 153, 150)
+    rim_col = (250, 204, 21, 190)
     ImageDraw.Draw(rim).rounded_rectangle(
         (int(S * 0.015), int(S * 0.015), S - 1 - int(S * 0.015), S - 1 - int(S * 0.015)),
         radius=int(S * 0.21), outline=rim_col, width=max(2, int(S * 0.018)))
     base.alpha_composite(rim)
-    stops = [(0.0, (253, 230, 138)), (0.3, (190, 242, 100)), (0.62, (34, 197, 94)), (1.0, (5, 150, 105))] \
-        if edition == "fentoy" else LEAF_STOPS
+    stops = [(0.0, (253, 230, 138)), (0.3, (190, 242, 100)), (0.62, (34, 197, 94)), (1.0, (5, 150, 105))]
     f = fern_logo(int(S * inner), stops=stops)
     off = (S - f.width) // 2
     base.alpha_composite(f, (off, off))
@@ -191,23 +182,16 @@ def font(name, size):
     return ImageFont.load_default()
 
 
-def edition_spec(edition):
-    if edition == "fentoy":
-        return {
-            "text": "fentoy",
-            "segments": [("fent", GREEN_STOPS), ("oy", YELLOW_STOPS)],
-            "tagline": (134, 239, 172),
-            "accent": [(190, 242, 100), (250, 204, 21)],
-        }
+def edition_spec():
     return {
-        "text": "fent",
-        "segments": [("fent", GREEN_STOPS)],
+        "text": "fentoy",
+        "segments": [("fent", GREEN_STOPS), ("oy", YELLOW_STOPS)],
         "tagline": (134, 239, 172),
-        "accent": [(74, 222, 128), (163, 230, 53)],
+        "accent": [(190, 242, 100), (250, 204, 21)],
     }
 
 
-def wordmark(height, text="fent", font_name="seguibl.ttf", segments=None, tracking=0.0):
+def wordmark(height, text="fentoy", font_name="seguibl.ttf", segments=None, tracking=0.0):
     """Render the wordmark with vertical gradients, transparent background."""
     ss = 3
     fs = height * ss * 1.32
@@ -248,15 +232,15 @@ def wordmark(height, text="fent", font_name="seguibl.ttf", segments=None, tracki
     return out, out.getchannel("A")
 
 
-def wordmark_image(edition, height):
-    spec = edition_spec(edition)
+def wordmark_image(height):
+    spec = edition_spec()
     wm, _ = wordmark(int(height), text=spec["text"], segments=spec["segments"])
     return wm
 
 
-def lockup(height, layout="row", gap=0.18, word_h=0.78, glow=False, edition="fentoy"):
+def lockup(height, layout="row", gap=0.18, word_h=0.78, glow=False):
     """Fern leaf + wordmark lockup on transparent background."""
-    wm = wordmark_image(edition, height * word_h)
+    wm = wordmark_image(height * word_h)
     if layout == "stack":
         leaf = fern_logo(int(height * 0.62), glow=glow)
         W = max(leaf.width, wm.width)
@@ -277,8 +261,8 @@ def lockup(height, layout="row", gap=0.18, word_h=0.78, glow=False, edition="fen
 # ---------------------------------------------------------------------------
 # Backgrounds & GRUB theme
 # ---------------------------------------------------------------------------
-def photo_path(edition):
-    p = BILLIE_PHOTO if edition == "fent" else FOREST_PHOTO
+def photo_path():
+    p = FOREST_PHOTO
     if not os.path.exists(p):
         p = os.path.join(ASSETS, os.path.basename(p))
     return p
@@ -365,17 +349,14 @@ def gradient_rect(w, h, colors, radius=None):
     return g.resize((w, h), Image.LANCZOS)
 
 
-def boot_background(edition="fentoy", W=1920, H=1080):
-    spec = edition_spec(edition)
-    photo = Image.open(photo_path(edition)).convert("RGB")
-    if edition == "fentoy":
-        # pixel-art scene: upscale with nearest-neighbour to keep crisp pixel look
-        base = cover(photo, W, H, focus=(0.5, 0.42), resample=Image.NEAREST).convert("RGBA")
-        # soft overall grade so the white logo/menu pop
-        grade = Image.new("RGBA", (W, H), (4, 24, 16, 70))
-        base.alpha_composite(grade)
-    else:
-        base = cover(photo, W, H, focus=(0.5, 0.32)).convert("RGBA")
+def boot_background(W=1920, H=1080):
+    spec = edition_spec()
+    photo = Image.open(photo_path()).convert("RGB")
+    # pixel-art scene: upscale with nearest-neighbour to keep crisp pixel look
+    base = cover(photo, W, H, focus=(0.5, 0.42), resample=Image.NEAREST).convert("RGBA")
+    # soft overall grade so the logo/menu pop
+    grade = Image.new("RGBA", (W, H), (4, 24, 16, 70))
+    base.alpha_composite(grade)
 
     # top / bottom darkening
     top = Image.new("RGBA", (W, H), (3, 14, 9, 0))
@@ -386,14 +367,14 @@ def boot_background(edition="fentoy", W=1920, H=1080):
     base.alpha_composite(bot)
 
     # dark green sheet on the left so the menu items always read well
-    fade_end = 0.64 if edition == "fentoy" else 0.55
-    strength = 242 if edition == "fentoy" else 228
+    fade_end = 0.64
+    strength = 242
     sheet = Image.new("RGBA", (W, H), (3, 20, 13, 0))
     sheet.putalpha(gradient_mask_h(W, H, lambda t: strength * (1 - min(1.0, max(0.0, (t - 0.04) / fade_end)) ** 1.25)))
     base.alpha_composite(sheet)
 
     # Brand lockup, top-left
-    lk = with_shadow(lockup(168, edition=edition), blur=12, offset=(0, 6), alpha=180)
+    lk = with_shadow(lockup(168), blur=12, offset=(0, 6), alpha=180)
     base.alpha_composite(lk, (54 - 36, 30 - 36))
 
     # Tagline under lockup
@@ -426,9 +407,9 @@ def slice_pixmap(template, c):
     return names
 
 
-def save_theme_slices(out_dir, edition="fentoy"):
+def save_theme_slices(out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    pin = (250, 204, 21, 225) if edition == "fentoy" else (52, 211, 153, 220)
+    pin = (250, 204, 21, 225)
 
     # menu panel: dark green glass, hairline border
     C = 30
@@ -591,10 +572,10 @@ WINDOW_ICON_HEADER = '''/*******************************************************
 '''
 
 
-def ico_bytes(edition):
-    tmp = os.path.join(OUT, f"_{edition}_tmp.ico")
+def ico_bytes():
+    tmp = os.path.join(OUT, "_fentoy_tmp.ico")
     os.makedirs(OUT, exist_ok=True)
-    app_icon(256, edition).save(tmp, format="ICO", sizes=ICO_SIZES)
+    app_icon(256).save(tmp, format="ICO", sizes=ICO_SIZES)
     data = open(tmp, "rb").read()
     os.remove(tmp)
     return data
@@ -611,7 +592,8 @@ def c_array_from_bytes(name, data):
             f"    *len = (int)sizeof({name});\n    return {name};\n}}\n\n")
 
 
-def build_edition(edition="fentoy"):
+def build_edition():
+    edition = "fentoy"
     out = os.path.join(OUT, edition)
     theme = os.path.join(out, "theme")
     icons = os.path.join(out, "icons")
@@ -619,21 +601,21 @@ def build_edition(edition="fentoy"):
     os.makedirs(icons, exist_ok=True)
 
     print(f"[{edition}] boot background ...")
-    bg = boot_background(edition)
+    bg = boot_background()
     bg.save(os.path.join(out, "background.png"), optimize=True)
 
     print(f"[{edition}] theme slices ...")
-    save_theme_slices(theme, edition)
+    save_theme_slices(theme)
     with open(os.path.join(theme, "theme.txt"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(THEME_TXT)
 
     print(f"[{edition}] icons ...")
     for s in LOGO_SIZES:
-        app_icon(s, edition).save(os.path.join(icons, f"logo_{s}.png"), optimize=True)
-    app_icon(128, edition).save(os.path.join(out, "FentoyLogo.png"), optimize=True)
-    app_icon(32, edition).save(os.path.join(icons, "logo_32.png"), optimize=True)
+        app_icon(s).save(os.path.join(icons, f"logo_{s}.png"), optimize=True)
+    app_icon(128).save(os.path.join(out, "FentoyLogo.png"), optimize=True)
+    app_icon(32).save(os.path.join(icons, "logo_32.png"), optimize=True)
 
-    ico = ico_bytes(edition)
+    ico = ico_bytes()
     with open(os.path.join(out, "app.ico"), "wb") as fh:
         fh.write(ico)
     with open(os.path.join(out, "window_icon_data.c"), "w", encoding="utf-8", newline="\n") as fh:
@@ -644,17 +626,16 @@ def build_edition(edition="fentoy"):
 
 
 def preview():
-    for ed in ("fentoy", "fent"):
-        bg = boot_background(ed)
-        bg.resize((1280, 720), Image.LANCZOS).save(os.path.join(ASSETS, f"preview_boot_{ed}.png"))
-        sheet = Image.new("RGBA", (1400, 380), (8, 16, 12, 255))
-        lk = lockup(240, edition=ed)
-        sheet.alpha_composite(lk, (30, 40))
-        st = lockup(240, layout="stack", edition=ed)
-        sheet.alpha_composite(st, (700, 30))
-        ic = app_icon(180, ed)
-        sheet.alpha_composite(ic, (1160, 60))
-        sheet.save(os.path.join(ASSETS, f"preview_brand_{ed}.png"))
+    bg = boot_background()
+    bg.resize((1280, 720), Image.LANCZOS).save(os.path.join(ASSETS, "preview_boot_fentoy.png"))
+    sheet = Image.new("RGBA", (1400, 380), (8, 16, 12, 255))
+    lk = lockup(240)
+    sheet.alpha_composite(lk, (30, 40))
+    st = lockup(240, layout="stack")
+    sheet.alpha_composite(st, (700, 30))
+    ic = app_icon(180)
+    sheet.alpha_composite(ic, (1160, 60))
+    sheet.save(os.path.join(ASSETS, "preview_brand_fentoy.png"))
     print("preview ok")
 
 
@@ -663,9 +644,6 @@ if __name__ == "__main__":
     if mode == "preview":
         preview()
     elif mode == "build":
-        build_edition(sys.argv[2] if len(sys.argv) > 2 else "fentoy")
-    elif mode == "all":
-        build_edition("fentoy")
-        build_edition("fent")
+        build_edition()
     else:
         print(__doc__)

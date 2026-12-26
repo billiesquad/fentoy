@@ -2,7 +2,6 @@
 
 <p align="center">
   <b>fentoy</b> â€” a modern, green-themed multiboot USB solution.<br/>
-  <sub>Billie edition: <b>fent</b></sub>
 </p>
 
 Fentoy is an open source tool to create a bootable USB drive for ISO/WIM/IMG/VHD(x)/EFI files.
@@ -13,21 +12,14 @@ select them. You can also browse ISO/WIM/IMG/VHD(x)/EFI files on local disks and
 x86 Legacy BIOS, IA32 UEFI, x86_64 UEFI, ARM64 UEFI and MIPS64EL UEFI are supported in the same way.
 Both MBR and GPT partition styles are supported in the same way.
 
-## Editions
-
-| Edition | Wordmark | Background |
-|---------|----------|------------|
-| **fentoy** | green *fent* + yellow *oy* | fentoy artwork |
-| **fent** (Billie edition) | all-green *fent* | Billie Eilish artwork |
-
 ## What's new compared to classic upstream multiboot tools
 
 * **Green UI** â€” modern emerald theme for the WebUI, Plugson configurator and the GRUB boot menu.
 * **`fentoyctl`** â€” one unified CLI for the most common tasks (`fentoyctl doctor`, `fentoyctl help`).
 * **`fentoyctl doctor`** â€” checks dependencies, device state, mount points and theme files before
   you install or upgrade.
-* **Boot theme** â€” bundled fentoy GRUB theme (both editions) with clean layout and readable menus.
-* **About page** in Plugson with edition and version information.
+* **Boot theme** â€” bundled fentoy GRUB theme with clean layout and readable menus.
+* **About page** in Plugson with version and build information.
 
 ## Tested OS
 
@@ -62,9 +54,9 @@ Both MBR and GPT partition styles are supported in the same way.
 
 ## Releases
 
-* **Windows** — `fentoy-1.1.19-windows.zip` (fentoy) and `fent-1.1.19-windows.zip` (Billie edition)
-* **Linux** — `fentoy-1.1.19-linux.tar.gz` and `fent-1.1.19-linux.tar.gz` (x86_64, i386, aarch64, mips64el)
-* **LiveCD** — `fentoy-1.1.19-livecd.iso` and `fent-1.1.19-livecd.iso`
+* **Windows** — `fentoy-1.1.19-windows.zip`
+* **Linux** — `fentoy-1.1.19-linux.tar.gz` (x86_64, i386, aarch64, mips64el)
+* **LiveCD** — `fentoy-1.1.19-livecd.iso`
 
 macOS is not supported.
 

@@ -1,6 +1,6 @@
-"""Apply generated brand assets (out/<edition>/) to a fentoy/fent source tree.
+"""Apply generated brand assets (out/fentoy/) to the fentoy source tree.
 
-Usage: python apply_brand.py [fentoy|fent] [repo_root]
+Usage: python apply_brand.py [repo_root]
 Default repo_root is the parent directory of fentoy-brand/.
 """
 import glob
@@ -24,11 +24,11 @@ def first(pattern):
 
 
 def main():
-    edition = sys.argv[1] if len(sys.argv) > 1 else "fentoy"
-    root = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else ROOT
+    edition = "fentoy"
+    root = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ROOT
     out = os.path.join(HERE, "out", edition)
     if not os.path.isdir(out):
-        sys.exit(f"missing {out}; run brand.py build {edition} first")
+        sys.exit(f"missing {out}; run brand.py build first")
 
     # --- boot themes ---
     theme_dst = os.path.join(root, "INSTALL", "grub", "themes", edition)
@@ -81,7 +81,7 @@ def main():
     targets += glob.glob(os.path.join(root, "*2Disk", "*2Disk", "Res", "*.ico"))
     for t in targets:
         base = os.path.basename(t).lower()
-        if base in ("fentoy.ico", "fent.ico") or base in ("plugson.ico", "vlnk.ico"):
+        if base in ("fentoy.ico", "plugson.ico", "vlnk.ico"):
             cp(ico, t)
         elif t.endswith("favicon.ico"):
             cp(ico, t)

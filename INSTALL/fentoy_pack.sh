@@ -253,7 +253,7 @@ xz --check=crc32 $tmpdir/boot/core.img
 # Rebuild the fentoycli helper so the package never ships a stale binary.
 ( cd ../fentoycli && sh build.sh ) || exit 1
 
-# Native GTK/Qt GUIs are not part of the fentoy editions; the browser UI is used instead.
+# Native GTK/Qt GUIs are not shipped; the browser UI is used instead.
 rm -f ./tool/*/Fentoy2Disk.gtk* ./tool/*/Fentoy2Disk.qt* ./FentoyGUI.*
 
 cp $OPT ./tool $tmpdir/

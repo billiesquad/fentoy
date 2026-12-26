@@ -278,7 +278,7 @@ a unified CLI, and easier diagnostics.
   * install / update / inspect disks with one command: fentoyctl
   * browser installer:  fentoyctl webui
   * configuration GUI:  fentoyctl plugson
-  * boot theme:         emerald & yellow glass theme (fentoy edition)
+  * boot theme:         emerald & yellow glass theme
 
 fentoy is free software, distributed under the GPLv3.
 EOF
