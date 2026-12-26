@@ -1,0 +1,67 @@
+
+========== Fentoy2Disk.sh ===============
+
+sudo bash Fentoy2Disk.sh { -i | -I | -u } /dev/sdX   sdX is the USB device, for example /dev/sdb.
+
+Fentoy2Disk.sh CMD [ OPTION ] /dev/sdX
+  CMD:
+    -i   install fentoy to sdX (fail if disk already installed with fentoy)
+    -I   force install fentoy to sdX (no matter installed or not)
+    -u   update fentoy in sdX
+    
+  OPTION: (optional)
+   -r SIZE_MB  preserve some space at the bottom of the disk (only for install)
+   -s          enable  secure boot support (default is enabled)
+   -S          disable secure boot support (default is enabled)
+   -g          use GPT partition style, default is MBR style (only for install)
+
+Run 'sudo ./fentoyctl doctor' to check your environment and see DOC/ in the source tree for details.
+
+
+========== FentoyWeb.sh ===============
+1. sudo bash FentoyWeb.sh 
+2. open your browser and visit http://127.0.0.1:24680
+
+
+========== FentoyPlugson.sh ===============
+1. sudo bash FentoyPlugson.sh /dev/sdX
+2. open your browser and visit http://127.0.0.1:24681
+
+========== FentoyVlnk.sh ===============
+Usage:  sudo bash FentoyVlnk.sh CMD FILE
+  CMD:
+   -c FILE      create vlnk for FILE
+   -l VLNK      parse vlnk file
+   -v           print verbose info
+   -h           print this help
+
+
+========= fentoyctl ===================
+sudo ./fentoyctl doctor            check environment and package files
+sudo ./fentoyctl devices           list removable disks
+sudo ./fentoyctl install /dev/sdX  install fentoy to a disk
+sudo ./fentoyctl webui             start the green browser-based GUI
+
+
+========== CreatePersistentImg.sh ===============
+
+sudo bash CreatePersistentImg.sh  [ -s SIZE_IN_MB ] [ -t FSTYPE ] [ -l LABEL ]   for example:
+
+bash CreatePersistentImg.sh                 ---->  persistence.dat in 1GB size and ext4 filesystem and casper-rw label
+bash CreatePersistentImg.sh -l MX-Persist   ---->  persistence.dat in 1GB size and ext4 filesystem and MX-Persist label
+bash CreatePersistentImg.sh -s 2048         ---->  persistence.dat in 2GB size and ext4 filesystem and casper-rw label
+bash CreatePersistentImg.sh -s 4096 -t xfs  ---->  persistence.dat in 4GB size and xfs  filesystem  (ext2/3/4 xfs are supported)  and casper-rw label
+
+See the plugin documentation in the source tree (INSTALL/plugin) for details.
+
+
+
+========== ExtendPersistentImg.sh ===============
+sudo bash ExtendPersistentImg.sh  file size   
+For example:
+bash ExtendPersistentImg.sh persistence.dat 2048  ---->  Extend persistence.dat by 2048MB
+That is to say, persistence.dat file will grow to 3GB size (assume that it is 1GB size before extend)
+
+See the plugin documentation in the source tree (INSTALL/plugin) for details.
+
+

@@ -1,0 +1,4 @@
+
+Device Mapper follows GPLv2 License (see gpl-2.0.txt)
+
+Fentoy modify its source code, these code modified by Fentoy follows the same license as Device Mapper.

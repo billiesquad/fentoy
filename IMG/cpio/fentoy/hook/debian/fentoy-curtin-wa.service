@@ -1,0 +1,14 @@
+[Unit]
+Description=Fentoy subiquity curtin Workaround
+
+[Service]
+Type=oneshot
+ExecStart=-/bin/sh /etc/fentoy_curtin/fentoy-curtin-wa.sh
+ExecStartPost=-/bin/sh -c '\
+    rm -f /etc/systemd/system/fentoy-curtin-wa.service;\
+    rm -f XXXX/10-fentoy-curtin-wa.conf;\
+    rm -rf /etc/fentoy_curtin;\
+'
+
+PrivateMounts=no
+ProtectSystem=no

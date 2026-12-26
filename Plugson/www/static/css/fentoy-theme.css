@@ -1,0 +1,409 @@
+/* fentoy modern green theme (WebUI + Plugson)
+ * Emerald / lime palette with soft glass surfaces and rounded controls.
+ */
+:root {
+  --ft-green-950: #052e16;
+  --ft-green-900: #064e3b;
+  --ft-green-800: #065f46;
+  --ft-green-700: #047857;
+  --ft-green-600: #059669;
+  --ft-green-500: #10b981;
+  --ft-green-400: #34d399;
+  --ft-green-300: #6ee7b7;
+  --ft-green-200: #a7f3d0;
+  --ft-green-100: #d1fae5;
+  --ft-green-50: #ecfdf5;
+  --ft-lime: #a3e635;
+  --ft-amber: #facc15;
+}
+
+html, body {
+  font-family: "Inter", "Segoe UI", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", Arial, sans-serif !important;
+}
+
+body {
+  background: linear-gradient(160deg, #f0fdf4 0%, #ecfdf5 45%, #f7fee7 100%) !important;
+  color: var(--ft-green-950);
+}
+
+/* ---------- header / navbar ---------- */
+.main-header .logo,
+.main-header .navbar {
+  background: linear-gradient(135deg, #052e16 0%, #064e3b 35%, #047857 70%, #059669 100%) !important;
+  color: #ecfdf5 !important;
+  border-color: rgba(163, 230, 53, 0.22) !important;
+}
+
+.main-header .logo {
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  border-right: 1px solid rgba(163, 230, 53, 0.25) !important;
+}
+
+.main-header .logo:hover {
+  background: #052e16 !important;
+}
+
+.main-header .navbar .sidebar-toggle:hover,
+.main-header .navbar .nav > li > a:hover,
+.main-header .navbar .nav > li > a:active {
+  background: rgba(163, 230, 53, 0.16) !important;
+  color: #d9f99d !important;
+}
+
+.main-header .navbar .nav > li > a {
+  color: #d1fae5 !important;
+}
+
+/* ---------- sidebar ---------- */
+.main-sidebar,
+.left-side {
+  background: linear-gradient(180deg, #052e16 0%, #042115 55%, #03170e 100%) !important;
+}
+
+.sidebar-menu > li > a {
+  color: #bbf7d0 !important;
+  border-left: 3px solid transparent;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sidebar-menu > li > a:hover,
+.sidebar-menu > li > a:focus {
+  background: rgba(163, 230, 53, 0.12) !important;
+  color: #ecfdf5 !important;
+  border-left-color: var(--ft-lime);
+}
+
+.sidebar-menu > li.active > a {
+  background: linear-gradient(90deg, rgba(5, 150, 105, 0.70), rgba(5, 150, 105, 0.22)) !important;
+  color: #ffffff !important;
+  border-left: 3px solid var(--ft-amber) !important;
+}
+
+.sidebar-menu .treeview-menu {
+  background: rgba(2, 18, 11, 0.55) !important;
+}
+
+.sidebar-menu .treeview-menu > li > a {
+  color: #86efac !important;
+}
+
+.sidebar-menu .treeview-menu > li.active > a,
+.sidebar-menu .treeview-menu > li > a:hover {
+  color: var(--ft-lime) !important;
+  background: transparent !important;
+}
+
+.sidebar-menu > li.header {
+  color: #4ade80 !important;
+  background: rgba(0, 0, 0, 0.18) !important;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+
+/* ---------- content ---------- */
+.content-wrapper,
+.right-side {
+  background: transparent !important;
+}
+
+.content-header > h1 {
+  color: var(--ft-green-900);
+  font-weight: 700;
+}
+
+/* ---------- boxes ---------- */
+.box {
+  border-radius: 14px !important;
+  border-top: 3px solid var(--ft-green-600) !important;
+  box-shadow: 0 10px 30px rgba(6, 78, 59, 0.12) !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: none !important;
+  background: #ffffff;
+}
+
+.box.box-primary {
+  border-top-color: var(--ft-green-600) !important;
+}
+
+.box.box-solid {
+  border: none !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+  box-shadow: 0 8px 22px rgba(6, 78, 59, 0.18) !important;
+}
+
+.box.box-solid > .box-header,
+.box.box-solid > .box-header.with-border {
+  background: linear-gradient(135deg, #064e3b 0%, #047857 55%, #059669 100%) !important;
+  color: #ecfdf5 !important;
+  border-bottom: 1px solid rgba(163, 230, 53, 0.25) !important;
+}
+
+.box.box-solid > .box-header .box-title,
+.box.box-solid > .box-header a {
+  color: #ecfdf5 !important;
+}
+
+.box-header {
+  color: var(--ft-green-900);
+}
+
+.box-header.with-border {
+  border-bottom: 1px solid var(--ft-green-100) !important;
+}
+
+/* ---------- buttons ---------- */
+.btn {
+  border-radius: 8px !important;
+  font-weight: 600;
+  transition: transform 0.08s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-primary,
+.btn-info {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+  border-color: #047857 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28);
+}
+
+.btn-primary:hover,
+.btn-info:hover,
+.btn-primary:focus,
+.btn-info:focus {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  border-color: #059669 !important;
+}
+
+.btn-success {
+  background: linear-gradient(135deg, #65a30d 0%, #4d7c0f 100%) !important;
+  border-color: #4d7c0f !important;
+}
+
+.btn-default {
+  background: #ffffff !important;
+  border-color: var(--ft-green-300) !important;
+  color: var(--ft-green-900) !important;
+}
+
+.btn-default:hover,
+.btn-default:focus {
+  background: var(--ft-green-50) !important;
+  border-color: var(--ft-green-500) !important;
+  color: var(--ft-green-900) !important;
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, #dc2626, #b91c1c) !important;
+  border-color: #b91c1c !important;
+}
+
+/* WebUI main action buttons: make the primary actions pop */
+#FentoyBtnInstall {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+  border-color: #047857 !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(5, 150, 105, 0.30);
+}
+
+#FentoyBtnInstall:hover {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+}
+
+#FentoyBtnUpdate {
+  background: linear-gradient(135deg, #ca8a04 0%, #a16207 100%) !important;
+  border-color: #a16207 !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(202, 138, 4, 0.28);
+}
+
+#FentoyBtnUpdate:hover {
+  background: linear-gradient(135deg, #eab308 0%, #ca8a04 100%) !important;
+}
+
+/* ---------- forms ---------- */
+.form-control {
+  border-radius: 8px !important;
+  border: 1px solid var(--ft-green-200) !important;
+  box-shadow: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.form-control:focus {
+  border-color: var(--ft-green-500) !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18) !important;
+}
+
+select.fentoyselect,
+select.fentoyselect2 {
+  border-radius: 8px !important;
+  border: 1px solid var(--ft-green-200) !important;
+  background-color: #ffffff;
+}
+
+/* ---------- tabs / dropdowns ---------- */
+.nav-tabs {
+  border-bottom: 1px solid var(--ft-green-200);
+}
+
+.nav-tabs > li > a {
+  color: var(--ft-green-800);
+  border-radius: 8px 8px 0 0;
+}
+
+.nav-tabs > li > a:hover {
+  background: var(--ft-green-50) !important;
+  border-color: var(--ft-green-200) var(--ft-green-200) transparent !important;
+}
+
+.nav-tabs > li.active > a,
+.nav-tabs > li.active > a:hover,
+.nav-tabs > li.active > a:focus {
+  color: var(--ft-green-700) !important;
+  font-weight: 700;
+  border: 1px solid var(--ft-green-200) !important;
+  border-bottom: 2px solid var(--ft-green-500) !important;
+  background: #ffffff !important;
+}
+
+.dropdown-menu {
+  border-radius: 10px;
+  border: 1px solid var(--ft-green-200);
+  box-shadow: 0 12px 30px rgba(6, 78, 59, 0.18);
+  padding: 6px 0;
+}
+
+.dropdown-menu > li > a {
+  padding: 7px 16px;
+  color: var(--ft-green-900);
+}
+
+.dropdown-menu > li > a:hover,
+.dropdown-menu > li > a:focus {
+  background: var(--ft-green-50) !important;
+  color: var(--ft-green-700) !important;
+}
+
+.dropdown-menu > .active > a,
+.dropdown-menu > .active > a:hover {
+  background: var(--ft-green-600) !important;
+  color: #ffffff !important;
+}
+
+/* ---------- modal ---------- */
+.modal-content {
+  border-radius: 16px !important;
+  border: none;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(2, 24, 14, 0.35) !important;
+}
+
+.modal-header {
+  background: linear-gradient(135deg, #064e3b 0%, #047857 55%, #059669 100%);
+  color: #ecfdf5;
+  border-bottom: 1px solid rgba(163, 230, 53, 0.25);
+}
+
+.modal-header .close {
+  color: #ecfdf5;
+  text-shadow: none;
+  opacity: 0.85;
+}
+
+.modal-header .close:hover {
+  opacity: 1;
+  color: var(--ft-lime);
+}
+
+/* ---------- progress / status ---------- */
+.progress {
+  border-radius: 999px;
+  background: #dcfce7;
+  box-shadow: inset 0 1px 2px rgba(6, 78, 59, 0.12);
+  overflow: hidden;
+}
+
+.progress-bar {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 45%, #a3e635 100%) !important;
+  box-shadow: 0 0 12px rgba(163, 230, 53, 0.45);
+}
+
+/* WebUI version / status styling */
+span.fentoy_ver {
+  color: var(--ft-green-700) !important;
+  letter-spacing: 0.3px;
+}
+
+span.fentoy_secure {
+  color: var(--ft-amber) !important;
+}
+
+/* ---------- misc ---------- */
+a {
+  color: var(--ft-green-700);
+}
+
+a:hover,
+a:focus {
+  color: var(--ft-green-500);
+}
+
+.label-success,
+.bg-green {
+  background: var(--ft-green-600) !important;
+}
+
+.callout.callout-info {
+  border-color: var(--ft-green-500) !important;
+  background: var(--ft-green-50) !important;
+  color: var(--ft-green-900) !important;
+}
+
+.table-striped > tbody > tr:nth-of-type(odd) {
+  background: #f0fdf4;
+}
+
+.table > thead > tr > th {
+  border-bottom: 2px solid var(--ft-green-200);
+  color: var(--ft-green-900);
+}
+
+.pagination > .active > a,
+.pagination > .active > a:hover {
+  background: var(--ft-green-600);
+  border-color: var(--ft-green-600);
+}
+
+.main-footer,
+footer.main-footer {
+  background: #03170e !important;
+  color: #86efac !important;
+  border-top: 1px solid rgba(163, 230, 53, 0.20) !important;
+}
+
+/* scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #ecfdf5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #34d399;
+  border-radius: 999px;
+  border: 2px solid #ecfdf5;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #10b981;
+}

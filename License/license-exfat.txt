@@ -1,0 +1,2 @@
+exfat follows GPLv2 (see gpl-2.0.txt) License.
+Fentoy modify its source code, these code modified by Fentoy follows the same license as exfat.

@@ -1,0 +1,98 @@
+# fentoy boot theme (green rebrand of the GRUB2 theme)
+desktop-image: "background.png"
+title-text: " "
+title-color: "#86efac"
+message-color: "#d1fae5"
+message-bg-color: "#04120c"
+
+terminal-box: "terminal_box_*.png"
+terminal-font: "Unicode Regular 14"
+
++ boot_menu {
+  left = 4.5%
+  width = 45%
+  top = 31%
+  height = 55%
+
+  menu_pixmap_style = "menu_*.png"
+
+  item_color = "#ecfdf5"
+  item_height = 36
+
+  item_spacing = 3
+  item_padding = 4
+
+  selected_item_color = "#03140c"
+  selected_item_pixmap_style = "select_*.png"
+
+  item_icon_space = 0
+
+  scrollbar = true
+  scrollbar_width = 10
+  scrollbar_thumb = "slider_*.png"
+}
+
+
++ progress_bar {
+  id = "__timeout__"
+  text = "@TIMEOUT_NOTIFICATION_SHORT@"
+
+  left = 90%
+  width = 10%
+  top = 90%
+
+  text_color = "#a3e635"
+  bar_style = "*"
+  highlight_style = "*"
+}
+
++ hbox{
+    left = 28%
+    top = 95%
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_HOTKEY_TIP@" color = "#86efac" align = "left"}
+}
+
+
++ hbox{
+    left = 30%
+    top = 95%-25
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_MEM_DISK@" color = "#fbbf24" align = "left"}
+}
+
+
++ hbox{
+    left = 30%
+    top = 95%-50
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_ISO_RAW@" color = "#fbbf24" align = "left"}
+}
+
+
++ hbox{
+    left = 30%+200
+    top = 95%-50
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_GRUB2_MODE@" color = "#fbbf24" align = "left"}
+}
+
++ hbox{
+    left = 30%+200
+    top = 95%-25
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_WIMBOOT_MODE@" color = "#fbbf24" align = "left"}
+}
+
++ hbox{
+    left = 90%
+    top = 55
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_ISO_UEFI_DRV@" color = "#fbbf24" align = "left"}
+}

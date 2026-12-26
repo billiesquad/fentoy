@@ -1,0 +1,11 @@
+[Unit]
+Description=Fentoy Disk Setup
+After=systemd-udevd.service
+Before=initrd-root-device.target sysroot.mount
+ConditionPathIsDirectory=/fentoy
+WantedBy=initrd-root-device.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/fentoy/busybox/sh /fentoy/hook/nixos/fentoy-disk.sh

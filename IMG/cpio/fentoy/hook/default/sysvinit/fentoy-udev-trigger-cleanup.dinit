@@ -1,0 +1,4 @@
+type = scripted
+command = /etc/fentoy-udev-cleanup.sh
+after = local.target
+

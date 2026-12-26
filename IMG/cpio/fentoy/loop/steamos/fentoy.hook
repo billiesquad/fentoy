@@ -1,0 +1,16 @@
+#!/usr/bin/ash
+
+run_earlyhook() {
+    :
+}
+
+run_hook() {
+    msg ":: Fentoy hook..."    
+    /fentoy/busybox/sh /fentoy/loop/steamos/fentoy-disk.sh    
+}
+
+run_cleanuphook() {
+    :
+}
+
+# vim: set ft=sh ts=4 sw=4 et:

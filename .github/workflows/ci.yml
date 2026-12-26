@@ -1,0 +1,37 @@
+name: Fentoy CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    - name: Run docker compose up
+      run: docker compose up
+    - uses: actions/upload-artifact@v4
+      with:
+        name: fentoy-windows
+        path: INSTALL/fentoy-*windows*
+    - uses: actions/upload-artifact@v4
+      with:
+        name: fentoy-linux
+        path: INSTALL/fentoy-*linux*
+    - uses: actions/upload-artifact@v4
+      with:
+        name: fentoy-livecd
+        path: INSTALL/fentoy-*livecd*
+    - uses: actions/upload-artifact@v4
+      with:
+        name: SHA256SUM
+        path: INSTALL/sha256.txt
+    - uses: actions/upload-artifact@v4
+      with:
+        name: xxx-build-log
+        path: DOC/build.log
