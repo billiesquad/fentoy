@@ -9,3 +9,8 @@
 [ -d /opt/aarch64--uclibc--stable-2020.08-1 ] || tar xf /opt/aarch64--uclibc--stable-2020.08-1.tar.bz2  -C /opt
 
 [ -d /opt/mips-loongson-gcc7.3-linux-gnu ] || tar xf /opt/mips-loongson-gcc7.3-2019.06-29-linux-gnu.tar.gz  -C /opt
+
+if [ ! -d /opt/mips64el-linux-musl-gcc730 ]; then
+    rm -rf /opt/output
+    tar xf /opt/output.tar.bz2 -C /opt && mv /opt/output /opt/mips64el-linux-musl-gcc730
+fi
