@@ -1,18 +1,34 @@
-<h1 align="center">fentoy</h1>
+# Fentoy
 
-<p align="center">
-  <b>fentoy</b> — a modern, green-themed multiboot USB solution.<br/>
-</p>
+[Windows ZIP](https://github.com/billiesquad/fentoy/releases/download/1.1.20/fentoy-1.1.20-windows.zip) · [Linux tar.gz](https://github.com/billiesquad/fentoy/releases/download/1.1.20/fentoy-1.1.20-linux.tar.gz) · [Checksums](https://github.com/billiesquad/fentoy/releases/download/1.1.20/sha256.txt)
 
-Fentoy is an open source tool to create a bootable USB drive for ISO/WIM/IMG/VHD(x)/EFI files.
-With Fentoy you don't need to format the disk over and over — just copy the image files to the USB
-drive and boot them. You can copy many image files at a time and Fentoy gives you a boot menu to
-select them. You can also browse ISO/WIM/IMG/VHD(x)/EFI files on local disks and boot them.
-
-x86 Legacy BIOS, IA32 UEFI, x86_64 UEFI, ARM64 UEFI and MIPS64EL UEFI are supported in the same way.
-Both MBR and GPT partition styles are supported in the same way.
+Create a multiboot USB once, then copy ISO, WIM, IMG, VHD(x) or EFI files to its data partition.
+Use **Update** for an existing Fentoy drive. **Install erases the selected drive.** Back up your files first.
+The 1.1.20 boot loaders require Secure Boot to be off.
 
 Fentoy is based on Ventoy by longpanda.
+
+## Find and verify an image
+
+On x64 UEFI and legacy BIOS, press **/** to search the current menu by title or alias.
+Type part of a name using ASCII characters. Matching ignores case. Use **↑** and **↓** to
+cycle through results, **Enter** to highlight one, or **Esc** to keep your previous selection.
+Press **Enter** again in the menu to open the highlighted entry.
+
+For an image named `rescue.iso`, save the publisher's trusted SHA-256 digest in
+`rescue.iso.sha256` in the same folder. Highlight the image, press **M**, then choose
+**Calculate and check sha256sum**. A calculation alone gives you the digest to compare manually.
+Stop if the digest differs. Verification is optional and does not block booting.
+
+On Linux, use the same file before you reboot. No administrator privileges are needed.
+
+```sh
+./fentoyctl verify "/media/USB/rescue.iso"
+./fentoyctl --json verify "/media/USB/rescue.iso" "$EXPECTED_SHA256"
+```
+
+The command exits with 0 for a match, 1 for a mismatch and 2 for an invalid reference or a read error.
+Use a trusted source for the digest. A checksum stored alongside an image can also be modified.
 
 ## What's new compared to classic upstream multiboot tools
 
@@ -35,12 +51,11 @@ Fentoy is based on Ventoy by longpanda.
 * **Boot theme** — bundled fentoy GRUB theme with clean layout and readable menus.
 * **About page** in Plugson with version and build information.
 
-## Tested OS
+## Compatibility
 
-**Windows**: Windows 7/8/8.1/10/11, Windows Server 2012–2025  
-**Linux**: Debian, Ubuntu, CentOS, RHEL, Fedora, Rocky Linux, AlmaLinux, openSUSE, MX Linux, …  
-**Unix**: FreeBSD, pfSense, OPNsense, TrueNAS, GhostBSD, …  
-**ChromeOS**: ChromeOS Flex, FydeOS, CloudReady, …  
+The 1.1.20 changes target x64 UEFI and legacy BIOS. Other EFI loaders are carried forward.
+Individual images may need hardware that USB boot cannot emulate. In the BIOS USB test,
+TempleOS reached its kernel and stopped during ATAPI CD detection. A virtual IDE CD reached setup.
 
 ## Features
 
@@ -70,25 +85,17 @@ Fentoy is based on Ventoy by longpanda.
 * **LiveCD**: boot `fentoy-*-livecd.iso` from a USB drive or VM. It starts the GTK3 Fentoy installer
   in kiosk mode with the green boot theme.
 
-## Releases
+## Verifying downloads
 
-* **Windows** — `fentoy-1.1.19-windows.zip`
-* **Linux** — `fentoy-1.1.19-linux.tar.gz` (x86_64, i386, aarch64, mips64el)
-* **LiveCD** — `fentoy-1.1.19-livecd.iso`
-* **`sha256.txt`** — SHA-256 checksums for the three assets
-* **`*.sigstore.json`** — keyless Sigstore (cosign) signatures for every asset (see below)
+Download `sha256.txt` from the [1.1.20 release](https://github.com/billiesquad/fentoy/releases/tag/1.1.20)
+into the same directory as your archive. The two packages share the same boot images.
+This release has SHA-256 checksums and no Sigstore bundles.
 
-macOS is not supported.
+On Linux, run `sha256sum --ignore-missing -c sha256.txt`. On Windows, compare
+`(Get-FileHash .\fentoy-1.1.20-windows.zip -Algorithm SHA256).Hash` with the Windows entry.
 
-### Verifying a download
-
-```sh
-sha256sum -c sha256.txt
-cosign verify-blob --bundle fentoy-1.1.19-linux.tar.gz.sigstore.json \
-  --certificate-identity-regexp 'https://github.com/billiesquad/fentoy/' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  fentoy-1.1.19-linux.tar.gz
-```
+The [standalone LiveCD](https://github.com/billiesquad/fentoy/releases/download/v1.1.19/fentoy-1.1.19-livecd.iso)
+still contains the 1.1.19 installer. Use the new Windows or Linux download for updates to 1.1.20.
 
 ## Continuous integration
 
