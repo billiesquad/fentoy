@@ -2,9 +2,8 @@
 # fentoyctl - unified, modern command line entry point for the fentoy USB toolkit.
 #
 # fentoyctl is a friendly front-end for the classic Fentoy2Disk.sh / FentoyWeb.sh /
-# FentoyPlugson.sh / FentoyVlnk.sh tools.  Existing scripts keep working, this
-# simply gives you one memorable command with sub-commands, device discovery and
-# a built-in health check ("doctor").
+# FentoyPlugson.sh / FentoyVlnk.sh tools.  It adds device discovery, health checks,
+# diagnostics, configuration profiles, JSON output, dry-run mode and self-update.
 
 SELF="$0"
 case "$SELF" in
@@ -13,15 +12,6 @@ case "$SELF" in
 esac
 SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$SELF")" 2>/dev/null && pwd)
 [ -n "$SELF_DIR" ] && cd "$SELF_DIR" 2>/dev/null
-
-GREEN='\033[1;32m'
-YELLOW='\033[1;33m'
-RED='\033[1;31m'
-DIM='\033[2m'
-OFF='\033[0m'
-if [ ! -t 1 ] || [ "${NO_COLOR:-}" != "" ]; then
-    GREEN=''; YELLOW=''; RED=''; DIM=''; OFF=''
-fi
 
 if [ -f ./fentoy/version ]; then
     FENTOY_VER=$(cat ./fentoy/version 2>/dev/null)
@@ -39,62 +29,153 @@ detect_arch() {
 }
 TOOLDIR=$(detect_arch)
 
+# ---------------------------------------------------------------------------
+# Global state (may be overridden by config files and global options)
+# ---------------------------------------------------------------------------
+JSON=0
+DRY_RUN=0
+ASSUME_YES=0
+NO_COLOR="${NO_COLOR:-}"
+PROFILE=""
+CONFIG_FILE=""
+CFG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/fentoy"
+
+CFG_STYLE=""
+CFG_LABEL=""
+CFG_RESERVE=""
+CFG_NON_DESTRUCTIVE=0
+CFG_SECURE_BOOT=""
+CFG_OUTPUT_FORMAT="text"
+CFG_ASSUME_YES=0
+CFG_NO_COLOR=""
+UPDATE_REPO="${FENTOY_UPDATE_REPO:-billiesquad/fentoy}"
+
+GREEN=''; YELLOW=''; RED=''; DIM=''; OFF=''
+init_colors() {
+    if [ ! -t 1 ] || [ -n "$NO_COLOR" ]; then
+        GREEN=''; YELLOW=''; RED=''; DIM=''; OFF=''
+    else
+        GREEN='\033[1;32m'; YELLOW='\033[1;33m'; RED='\033[1;31m'; DIM='\033[2m'; OFF='\033[0m'
+    fi
+}
+
 say()  { printf '%s\n' "$*"; }
 ok()   { printf "${GREEN}[ ok ]${OFF} %s\n" "$*"; }
-warn() { printf "${YELLOW}[warn]${OFF} %s\n" "$*"; }
+warn() { printf "${YELLOW}[warn]${OFF} %s\n" "$*" >&2; }
 err()  { printf "${RED}[fail]${OFF} %s\n" "$*" >&2; }
 
 banner() {
+    [ "$JSON" = "1" ] && return 0
     say ""
     say "${GREEN}  fentoy${OFF} ${DIM}modern multiboot USB${OFF}"
     say "  version ${FENTOY_VER}  |  ${TOOLDIR}"
     say ""
 }
 
-usage() {
-    banner
-    cat <<'EOF'
-Usage:  sudo fentoyctl <command> [options]
+# ---------------------------------------------------------------------------
+# JSON helpers
+# ---------------------------------------------------------------------------
+json_escape() {
+    printf '%s' "$1" | awk 'BEGIN{ORS=""} {
+        gsub(/\\/, "\\\\");
+        gsub(/"/, "\\\"");
+        gsub(/\t/, "\\t");
+        gsub(/\r/, "");
+        if (NR > 1) printf "\\n";
+        printf "%s", $0
+    }'
+}
 
-Device commands
-  install <dev> [opts]    Install fentoy to a disk (MBR by default)
-  force-install <dev>     Re-install even if fentoy is already present
-  update <dev>            Safely upgrade the fentoy install on a disk
-  info <dev>              Show fentoy information stored on a disk
-  devices                 List removable disks that can be used
+json_bool() {
+    case "$1" in
+        1|true|yes|on|YES|TRUE|ON) printf 'true' ;;
+        *) printf 'false' ;;
+    esac
+}
 
-Install options
-  --gpt                   Use GPT partition style instead of MBR
-  --non-destructive       Try non-destructive installation
-  --reserve <MiB>         Preserve free space at the end of the disk
-  --label <name>          Label of the first exFAT partition (default: Fentoy)
-  --no-secure-boot        Disable Secure Boot support
-  Any other Fentoy2Disk.sh option is passed through unchanged.
+csv_escape() {
+    printf '"%s"' "$(printf '%s' "$1" | sed 's/"/""/g')"
+}
 
-Tools
-  webui [dev]             Start the browser-based fentoy installer
-  plugson [dev]           Start the fentoy Plugson configuration server
-  vlnk ...                Create / inspect .vlnk files
-  gui                     Launch the native GUI (if available)
-  persistent <file> ...   Create a persistence image
-  extend <file> <MiB>     Extend a persistence image
+# ---------------------------------------------------------------------------
+# Configuration profiles
+# ---------------------------------------------------------------------------
+cfg_apply_file() {
+    _cfg_f="$1"
+    [ -f "$_cfg_f" ] || return 0
+    while IFS= read -r _cfg_line || [ -n "$_cfg_line" ]; do
+        _cfg_line=$(printf '%s' "$_cfg_line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        case "$_cfg_line" in
+            ''|\#*|';'*) continue ;;
+        esac
+        case "$_cfg_line" in
+            *=*) ;;
+            *) continue ;;
+        esac
+        _cfg_key=${_cfg_line%%=*}
+        _cfg_val=${_cfg_line#*=}
+        _cfg_key=$(printf '%s' "$_cfg_key" | tr 'a-z' 'A-Z' | tr -d '[:space:]')
+        _cfg_val=$(printf '%s' "$_cfg_val" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        case "$_cfg_val" in
+            \"*\") _cfg_val=${_cfg_val#\"}; _cfg_val=${_cfg_val%\"} ;;
+            \'*\') _cfg_val=${_cfg_val#\'}; _cfg_val=${_cfg_val%\'} ;;
+        esac
+        case "$_cfg_key" in
+            STYLE)            CFG_STYLE=$_cfg_val ;;
+            LABEL)            CFG_LABEL=$_cfg_val ;;
+            RESERVE)          CFG_RESERVE=$_cfg_val ;;
+            NON_DESTRUCTIVE)  case "$_cfg_val" in 1|yes|true|on) CFG_NON_DESTRUCTIVE=1 ;; *) CFG_NON_DESTRUCTIVE=0 ;; esac ;;
+            SECURE_BOOT)      case "$_cfg_val" in 0|no|false|off) CFG_SECURE_BOOT=0 ;; 1|yes|true|on) CFG_SECURE_BOOT=1 ;; esac ;;
+            ASSUME_YES)       case "$_cfg_val" in 1|yes|true|on) CFG_ASSUME_YES=1 ;; *) CFG_ASSUME_YES=0 ;; esac ;;
+            OUTPUT_FORMAT)    CFG_OUTPUT_FORMAT=$_cfg_val ;;
+            NO_COLOR)         case "$_cfg_val" in 1|yes|true|on) CFG_NO_COLOR=1 ;; *) CFG_NO_COLOR="" ;; esac ;;
+            UPDATE_REPO)      [ -n "$_cfg_val" ] && UPDATE_REPO=$_cfg_val ;;
+            *) ;;
+        esac
+    done < "$_cfg_f"
+    return 0
+}
 
-Help & diagnostics
-  doctor                  Check environment, package files and tools
-  version                 Print version information
-  about                   About fentoy
-  help, --help, -h        Show this help
+load_config() {
+    if [ -z "$CONFIG_FILE" ]; then
+        CONFIG_FILE="${FENTOY_CONFIG:-$CFG_HOME/fentoy.conf}"
+    fi
+    cfg_apply_file "$CONFIG_FILE"
+    if [ -z "$PROFILE" ]; then
+        PROFILE="${FENTOY_PROFILE:-}"
+    fi
+    if [ -n "$PROFILE" ]; then
+        _pf="$CFG_HOME/profiles/$PROFILE.conf"
+        if [ ! -f "$_pf" ] && [ -f "$CFG_HOME/$PROFILE.conf" ]; then
+            _pf="$CFG_HOME/$PROFILE.conf"
+        fi
+        if [ -f "$_pf" ]; then
+            cfg_apply_file "$_pf"
+        else
+            warn "profile '${PROFILE}' not found (looked in ${CFG_HOME}/profiles)"
+        fi
+    fi
+    if [ "$CFG_OUTPUT_FORMAT" = "json" ]; then
+        JSON=1
+    fi
+    if [ "$CFG_ASSUME_YES" = "1" ]; then
+        ASSUME_YES=1
+    fi
+    if [ -n "$CFG_NO_COLOR" ]; then
+        NO_COLOR=1
+    fi
+    init_colors
+}
 
-Examples
-  sudo fentoyctl devices
-  sudo fentoyctl install --gpt /dev/sdb
-  sudo fentoyctl update /dev/sdb
-  sudo fentoyctl info /dev/sdb
-EOF
+# ---------------------------------------------------------------------------
+# Device helpers
+# ---------------------------------------------------------------------------
+lsblk_kv() {
+    printf '%s\n' "$2" | sed -n "s/.*$1=\"\([^\"]*\)\".*/\1/p"
 }
 
 require_pkg() {
-    if [ ! -f ./boot/boot.img ] && [ ! -d ./grub ]; then
+    if [ ! -f ./boot/boot.img ] && [ ! -f ./fentoy/fentoy.disk.img.xz ]; then
         err "This looks like a source tree, not a release package."
         say "Run this command from an extracted fentoy release directory."
         exit 1
@@ -112,7 +193,161 @@ list_removable() {
     fi
 }
 
+devices_json() {
+    printf '{"devices":['
+    _first=1
+    if command -v lsblk >/dev/null 2>&1; then
+        lsblk -dn -P -o NAME,SIZE,TYPE,TRAN,RM,MODEL 2>/dev/null | while IFS= read -r _line; do
+            _name=$(lsblk_kv NAME "$_line")
+            _size=$(lsblk_kv SIZE "$_line")
+            _type=$(lsblk_kv TYPE "$_line")
+            _tran=$(lsblk_kv TRAN "$_line")
+            _rm=$(lsblk_kv RM "$_line")
+            _model=$(lsblk_kv MODEL "$_line")
+            [ "$_type" = "disk" ] || continue
+            [ "$_rm" = "1" ] || continue
+            [ -n "$_first" ] || printf ','
+            _first=""
+            printf '{"name":"%s","path":"%s","size":"%s","transport":"%s","removable":true,"model":"%s"}' \
+                "$(json_escape "$_name")" "$(json_escape "/dev/$_name")" "$(json_escape "$_size")" \
+                "$(json_escape "${_tran:--}")" "$(json_escape "$_model")"
+        done
+    fi
+    printf ']}\n'
+}
+
+# ---------------------------------------------------------------------------
+# Help / version / about
+# ---------------------------------------------------------------------------
+usage() {
+    banner
+    cat <<'EOF'
+Usage:  sudo fentoyctl [global options] <command> [options]
+
+Global options
+  --json                  Machine-readable JSON output (where supported)
+  --dry-run               Show what would be done, do not modify anything
+  --yes, -y               Assume yes for confirmation prompts
+  --profile <name>        Load defaults from ~/.config/fentoy/profiles/<name>.conf
+  --config <file>         Use an alternate config file
+  --no-color              Disable colored output
+  -V, --version           Print version
+  -h, --help              Show this help
+
+Device commands
+  install <dev> [opts]    Install fentoy to a disk (MBR by default)
+  force-install <dev>     Re-install even if fentoy is already present
+  update <dev>            Safely upgrade the fentoy install on a disk
+  info <dev>              Show fentoy information stored on a disk
+  devices                 List removable disks that can be used
+
+Install options
+  --gpt / --mbr           Partition style (default: mbr)
+  --non-destructive       Try non-destructive installation
+  --reserve <MiB>         Preserve free space at the end of the disk
+  --label <name>          Label of the first exFAT partition (default: Fentoy)
+  --no-secure-boot        Disable Secure Boot support
+  --dry-run               Print the underlying command without running it
+  --json                  Emit a JSON result (tool output is sent to stderr;
+                          install/update/force-install also require --yes)
+  --yes, -y               Answer the Fentoy2Disk.sh confirmation prompts with yes
+  Any other Fentoy2Disk.sh option is passed through unchanged.
+
+Tools
+  webui [dev]             Start the browser-based fentoy installer
+  plugson [dev]           Start the fentoy Plugson configuration server
+  vlnk ...                Create / inspect .vlnk files
+  secureboot ...          Sign Fentoy EFI files with your own Secure Boot key
+                          (keygen | sign --disk DEV | verify --disk DEV | enroll | status)
+  gui                     Launch the native GUI (if available)
+  persistent <file> ...   Create a persistence image
+  extend <file> <MiB>     Extend a persistence image
+
+Configuration
+  config path             Print the active config file path
+  config show             Show effective configuration / profile
+  config init [--force]   Create a commented sample config file
+  config profiles         List available profiles
+
+Help & diagnostics
+  doctor                  Check environment, package files and tools
+  diag [-o <file>]        Collect a detailed diagnostic report
+  self-update [options]   Update this package from GitHub releases
+  version                 Print version information
+  about                   About fentoy
+  help, --help, -h        Show this help
+
+Self-update options
+  --check                 Only check whether a newer version exists
+  --tag <tag>             Target a specific release tag (e.g. v1.1.20)
+  --repo <owner/repo>     GitHub repository (default: billiesquad/fentoy)
+  --force                 Re-install even if the version is the same
+  --dry-run               Show the download that would be used
+  --json                  Emit JSON (requires --yes for installation)
+
+Examples
+  sudo fentoyctl devices
+  sudo fentoyctl --json devices
+  sudo fentoyctl install --gpt --dry-run /dev/sdb
+  sudo fentoyctl --profile safe install /dev/sdb
+  sudo fentoyctl --profile gpt install --dry-run /dev/sdb
+  sudo fentoyctl info --json /dev/sdb
+  sudo fentoyctl doctor --json
+  sudo fentoyctl diag -o /tmp/fentoy-diag.txt
+  sudo fentoyctl self-update --check
+EOF
+}
+
+cmd_about() {
+    if [ "$JSON" = "1" ]; then
+        printf '{"name":"fentoy","version":"%s","arch":"%s","license":"GPL-3.0-or-later","description":"modern, friendly multiboot USB toolkit"}\n' \
+            "$(json_escape "$FENTOY_VER")" "$(json_escape "$TOOLDIR")"
+        return 0
+    fi
+    banner
+    cat <<'EOF'
+fentoy is a modern, friendly multiboot USB toolkit.
+It boots ISO/WIM/IMG/VHD(x)/EFI files directly from the USB drive - no
+extraction needed - and adds a refreshed emerald/lime look, a green web UI,
+a unified CLI, and easier diagnostics.
+
+  * install / update / inspect disks with one command: fentoyctl
+  * browser installer:  fentoyctl webui
+  * configuration GUI:  fentoyctl plugson
+  * boot theme:         emerald & yellow glass theme
+  * diagnostics:        fentoyctl doctor / fentoyctl diag
+  * self-update:        fentoyctl self-update
+  * Secure Boot keys:   fentoyctl secureboot keygen / sign / enroll
+
+fentoy is free software, distributed under the GPLv3.
+EOF
+}
+
+cmd_version() {
+    if [ "$JSON" = "1" ]; then
+        printf '{"name":"fentoy","version":"%s","arch":"%s","package_dir":"%s"}\n' \
+            "$(json_escape "$FENTOY_VER")" "$(json_escape "$TOOLDIR")" "$(json_escape "$SELF_DIR")"
+    else
+        say "fentoy $FENTOY_VER ($TOOLDIR)"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Devices
+# ---------------------------------------------------------------------------
 cmd_devices() {
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --json) JSON=1 ;;
+            -h|--help) usage; return 0 ;;
+            *) err "Unknown option for devices: $1"; return 1 ;;
+        esac
+        shift
+    done
+    if [ "$JSON" = "1" ]; then
+        devices_json
+        return 0
+    fi
     banner
     if ! command -v lsblk >/dev/null 2>&1; then
         warn "lsblk is not installed; falling back to a basic device list."
@@ -138,6 +373,7 @@ cmd_devices() {
         say ""
         say "Use:  sudo fentoyctl install /dev/<device>"
     fi
+    return 0
 }
 
 open_native() {
@@ -151,23 +387,41 @@ cmd_device() {
     mode="$1"
     shift
     require_pkg
-    opts=""
+
+    # Defaults from config/profile
+    style="$CFG_STYLE"
+    label="$CFG_LABEL"
+    reserve="$CFG_RESERVE"
+    non_destructive="$CFG_NON_DESTRUCTIVE"
+    secure_boot="$CFG_SECURE_BOOT"
+    extra_opts=""
     dev=""
+    cmd_json="$JSON"
+    cmd_dry="$DRY_RUN"
+
     while [ $# -gt 0 ]; do
         case "$1" in
-            --gpt)             opts="$opts -g" ;;
-            --non-destructive) opts="$opts -n" ;;
-            --no-secure-boot)  opts="$opts -S" ;;
+            --gpt)             style="gpt" ;;
+            --mbr)             style="mbr" ;;
+            --non-destructive) non_destructive="1" ;;
+            --no-secure-boot)  secure_boot="0" ;;
+            --secure-boot)     secure_boot="1" ;;
+            --json)            cmd_json=1 ;;
+            --dry-run)         cmd_dry=1 ;;
+            --yes|-y)          ASSUME_YES=1 ;;
             --reserve)
                 [ $# -ge 2 ] || { err "--reserve needs a size in MiB"; exit 1; }
-                opts="$opts -r $2"; shift ;;
+                reserve="$2"; shift ;;
+            --reserve=*) reserve="${1#*=}" ;;
             --label)
                 [ $# -ge 2 ] || { err "--label needs a name"; exit 1; }
-                opts="$opts -L $2"; shift ;;
+                label="$2"; shift ;;
+            --label=*) label="${1#*=}" ;;
             -h|--help)
                 usage; exit 0 ;;
-            /*) dev="$1" ;;
-            *)  opts="$opts $1" ;;
+            -*) extra_opts="$extra_opts $1" ;;
+            *)
+                if [ -z "$dev" ]; then dev="$1"; else extra_opts="$extra_opts $1"; fi ;;
         esac
         shift
     done
@@ -178,111 +432,820 @@ cmd_device() {
         exit 1
     fi
     if [ ! -b "$dev" ]; then
-        err "$dev is not a block device."
-        say "Pass the whole disk (for example /dev/sdb), not a partition."
-        exit 1
+        case "$dev" in
+            /dev/*)
+                if [ "$cmd_dry" = "1" ]; then
+                    warn "dry-run: $dev is not a block device (continuing anyway)"
+                else
+                    err "$dev is not a block device."
+                    say "Pass the whole disk (for example /dev/sdb), not a partition."
+                    exit 1
+                fi ;;
+            *)
+                err "$dev is not a block device."
+                say "Pass the whole disk (for example /dev/sdb), not a partition."
+                exit 1 ;;
+        esac
     fi
 
-    # Resolve /dev/disk/by-id/... style symlinks for the confirmation prompt only.
+    # Resolve /dev/disk/by-id/... style symlinks for display.
     real="$dev"
     if [ -L "$dev" ]; then
         real=$(readlink -f "$dev" 2>/dev/null || echo "$dev")
     fi
     sz=$(lsblk -dn -o SIZE "$real" 2>/dev/null | head -n 1)
     model=$(lsblk -dn -o MODEL "$real" 2>/dev/null | head -n 1)
+
+    opts=""
+    modeflag=""
+    case "$mode" in
+        info)
+            modeflag="-l"
+            opts="" ;;
+        update)
+            modeflag="-u"
+            opts="" ;;
+        install)
+            modeflag="-i"
+            [ "$style" = "gpt" ] && opts="$opts -g"
+            [ "$style" = "mbr" ] && opts="$opts -m"
+            [ "$non_destructive" = "1" ] && opts="$opts -n"
+            [ "$secure_boot" = "0" ] && opts="$opts -S"
+            [ -n "$reserve" ] && opts="$opts -r $reserve"
+            [ -n "$label" ] && opts="$opts -L $label"
+            opts="$opts$extra_opts" ;;
+        force-install)
+            modeflag="-I"
+            [ "$style" = "gpt" ] && opts="$opts -g"
+            [ "$style" = "mbr" ] && opts="$opts -m"
+            [ "$non_destructive" = "1" ] && opts="$opts -n"
+            [ "$secure_boot" = "0" ] && opts="$opts -S"
+            [ -n "$reserve" ] && opts="$opts -r $reserve"
+            [ -n "$label" ] && opts="$opts -L $label"
+            opts="$opts$extra_opts" ;;
+    esac
+    # trim leading space
+    opts=${opts# }
+    if [ -n "$opts" ]; then
+        show_cmd="sh Fentoy2Disk.sh $modeflag $opts $dev"
+    else
+        show_cmd="sh Fentoy2Disk.sh $modeflag $dev"
+    fi
+
+    case "$mode" in
+        info)
+            if [ "$cmd_dry" = "1" ]; then
+                if [ "$cmd_json" = "1" ]; then
+                    printf '{"dry_run":true,"action":"info","device":"%s","command":"%s"}\n' \
+                        "$(json_escape "$dev")" "$(json_escape "$show_cmd")"
+                else
+                    say "dry-run: $show_cmd"
+                fi
+                return 0
+            fi
+            if [ "$cmd_json" = "1" ]; then
+                out=$(sh Fentoy2Disk.sh $modeflag "$dev" 2>/dev/null)
+                ver=$(printf '%s\n' "$out" | sed -n 's/^Fentoy Version in Disk:[[:space:]]*//p' | head -n 1)
+                pstyle=$(printf '%s\n' "$out" | sed -n 's/^Disk Partition Style[[:space:]]*:[[:space:]]*//p' | head -n 1)
+                sb=$(printf '%s\n' "$out" | sed -n 's/^Secure Boot Support[[:space:]]*:[[:space:]]*//p' | head -n 1)
+                if [ -n "$ver" ] && [ "$ver" != "NA" ]; then installed=true; else installed=false; fi
+                [ "$sb" = "YES" ] && sbjson=true || sbjson=false
+                printf '{"device":"%s","installed":%s,"version":"%s","partition_style":"%s","secure_boot":%s}\n' \
+                    "$(json_escape "$dev")" "$installed" "$(json_escape "$ver")" \
+                    "$(json_escape "$pstyle")" "$sbjson"
+                return 0
+            fi
+            [ "$cmd_dry" = "1" ] && say "dry-run: $show_cmd"
+            ;;
+        update)
+            if [ "$cmd_dry" = "1" ]; then
+                if [ "$cmd_json" = "1" ]; then
+                    printf '{"dry_run":true,"action":"update","device":"%s","command":"%s"}\n' \
+                        "$(json_escape "$dev")" "$(json_escape "$show_cmd")"
+                else
+                    say ""
+                    say "  Target : ${YELLOW}${real}${OFF} ${DIM}${sz:-?} ${model:-}${OFF}"
+                    say "  Action : update"
+                    say "  Dry run - would run: ${DIM}${show_cmd}${OFF}"
+                    say ""
+                fi
+                return 0
+            fi
+            ;;
+        install|force-install)
+            if [ "$cmd_dry" = "1" ]; then
+                if [ "$cmd_json" = "1" ]; then
+                    printf '{"dry_run":true,"action":"%s","device":"%s","partition_style":"%s","label":"%s","reserve":"%s","secure_boot":%s,"command":"%s"}\n' \
+                        "$(json_escape "$mode")" "$(json_escape "$dev")" "$(json_escape "${style:-mbr}")" \
+                        "$(json_escape "${label:-Fentoy}")" "$(json_escape "$reserve")" \
+                        "$(json_bool "${secure_boot:-1}")" "$(json_escape "$show_cmd")"
+                else
+                    say ""
+                    say "  Target : ${YELLOW}${real}${OFF} ${DIM}${sz:-?} ${model:-}${OFF}"
+                    say "  Action : ${mode}"
+                    say "  Dry run - would run: ${DIM}${show_cmd}${OFF}"
+                    say ""
+                fi
+                return 0
+            fi
+            ;;
+    esac
+
+    if [ "$cmd_json" = "1" ]; then
+        if [ "$mode" != "info" ] && [ "$ASSUME_YES" != "1" ]; then
+            err "JSON mode for '$mode' modifies $dev; re-run with --yes to confirm."
+            exit 1
+        fi
+        tmp=$(mktemp 2>/dev/null || echo /tmp/fentoy_run.$$)
+        # shellcheck disable=SC2086
+        if [ "$ASSUME_YES" = "1" ]; then
+            printf 'y\ny\ny\ny\ny\ny\n' | sh Fentoy2Disk.sh $modeflag $opts "$dev" > "$tmp" 2>&1
+        else
+            sh Fentoy2Disk.sh $modeflag $opts "$dev" > "$tmp" 2>&1
+        fi
+        rc=$?
+        cat "$tmp" >&2
+        rm -f "$tmp"
+        case "$rc" in 0) okjson=true ;; *) okjson=false ;; esac
+        printf '{"action":"%s","device":"%s","command":"%s","exit_code":%d,"ok":%s}\n' \
+            "$(json_escape "$mode")" "$(json_escape "$dev")" "$(json_escape "$show_cmd")" "$rc" "$okjson"
+        return "$rc"
+    fi
+
     say ""
     say "  Target : ${YELLOW}${real}${OFF} ${DIM}${sz:-?} ${model:-}${OFF}"
     say "  Action : $mode"
     say ""
 
     case "$mode" in
-        info)   open_native Fentoy2Disk.sh -l "$dev" ;;
-        update) open_native Fentoy2Disk.sh -u "$dev" ;;
-        install) open_native Fentoy2Disk.sh -i $opts "$dev" ;;
-        force-install) open_native Fentoy2Disk.sh -I $opts "$dev" ;;
+        info)          open_native Fentoy2Disk.sh -l "$dev" ;;
+        update)
+            if [ "$ASSUME_YES" = "1" ]; then
+                printf 'y\ny\ny\ny\ny\ny\n' | sh Fentoy2Disk.sh -u "$dev"
+                exit $?
+            fi
+            open_native Fentoy2Disk.sh -u "$dev" ;;
+        install)
+            if [ "$ASSUME_YES" = "1" ]; then
+                # shellcheck disable=SC2086
+                printf 'y\ny\ny\ny\ny\ny\n' | sh Fentoy2Disk.sh -i $opts "$dev"
+                exit $?
+            fi
+            # shellcheck disable=SC2086
+            exec sh Fentoy2Disk.sh -i $opts "$dev" ;;
+        force-install)
+            if [ "$ASSUME_YES" = "1" ]; then
+                # shellcheck disable=SC2086
+                printf 'y\ny\ny\ny\ny\ny\n' | sh Fentoy2Disk.sh -I $opts "$dev"
+                exit $?
+            fi
+            # shellcheck disable=SC2086
+            exec sh Fentoy2Disk.sh -I $opts "$dev" ;;
     esac
 }
 
-cmd_doctor() {
-    banner
-    rc=0
-    if [ "$(id -u 2>/dev/null || echo 1)" = "0" ]; then
-        ok "running with root privileges"
+# ---------------------------------------------------------------------------
+# Doctor
+# ---------------------------------------------------------------------------
+JSON_CHECKS=""
+DOCTOR_RC=0
+check_add() {
+    _st="$1"; _name="$2"; _detail="$3"
+    if [ "$JSON" = "1" ]; then
+        [ -n "$JSON_CHECKS" ] && JSON_CHECKS="$JSON_CHECKS,"
+        JSON_CHECKS="$JSON_CHECKS{\"name\":\"$(json_escape "$_name")\",\"status\":\"$_st\",\"detail\":\"$(json_escape "$_detail")\"}"
     else
-        warn "not running as root - installing/updating disks needs sudo"
+        case "$_st" in
+            ok)   ok "$_detail" ;;
+            warn) warn "$_detail" ;;
+            fail) err "$_detail" ;;
+        esac
     fi
-    say "  package   : $SELF_DIR"
-    say "  version   : $FENTOY_VER"
-    say "  platform  : $(uname -s 2>/dev/null) $(uname -m 2>/dev/null)"
+    [ "$_st" = "fail" ] && DOCTOR_RC=1
+    return 0
+}
 
-    for f in ./boot/boot.img ./grub/grub.cfg ./tool/fentoy_lib.sh ./tool/FentoyWorker.sh; do
+cmd_doctor() {
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --json) JSON=1 ;;
+            -h|--help) usage; return 0 ;;
+            *) err "Unknown option for doctor: $1"; return 1 ;;
+        esac
+        shift
+    done
+
+    if [ "$JSON" != "1" ]; then
+        banner
+    fi
+    JSON_CHECKS=""
+    DOCTOR_RC=0
+
+    if [ "$(id -u 2>/dev/null || echo 1)" = "0" ]; then
+        check_add ok root "running with root privileges"
+    else
+        check_add warn root "not running as root - installing/updating disks needs sudo"
+    fi
+    if [ "$JSON" != "1" ]; then
+        say "  package   : $SELF_DIR"
+        say "  version   : $FENTOY_VER"
+        say "  platform  : $(uname -s 2>/dev/null) $(uname -m 2>/dev/null)"
+    fi
+
+    for f in ./boot/boot.img ./boot/core.img.xz ./fentoy/fentoy.disk.img.xz ./fentoy/version ./tool/fentoy_lib.sh ./tool/FentoyWorker.sh; do
         if [ -e "$f" ]; then
-            ok "found $f"
-        elif [ "$f" = "./grub/grub.cfg" ] && [ -d ./grub ]; then
-            ok "found ./grub"
+            check_add ok "file:$f" "found $f"
         else
-            err "missing $f"; rc=1
+            check_add fail "file:$f" "missing $f"
         fi
     done
+    if [ -d ./grub ]; then
+        check_add ok "file:./grub" "found ./grub"
+    fi
 
-    for c in parted tar xz; do
+    for c in parted tar xz dd lsblk sha256sum; do
         if command -v "$c" >/dev/null 2>&1; then
-            ok "command available: $c"
+            check_add ok "cmd:$c" "command available: $c"
         else
-            warn "command not found: $c (install it with your distro package manager)"
+            _st=warn
+            case "$c" in parted|tar|xz|dd) _st=warn ;; esac
+            check_add "$_st" "cmd:$c" "command not found: $c (install it with your distro package manager)"
         fi
     done
 
-    say ""
-    say "Per-architecture binaries:"
+    if [ "$JSON" != "1" ]; then say ""; say "Per-architecture binaries:"; fi
     for d in i386 x86_64 aarch64 mips64el; do
         if [ -d "./tool/$d" ]; then
             have=$(ls "./tool/$d" 2>/dev/null | wc -l | tr -d ' ')
-            ok "tool/$d ($have files)"
+            check_add ok "tool:$d" "tool/$d ($have files)"
         else
-            warn "tool/$d not present"
+            check_add warn "tool:$d" "tool/$d not present"
         fi
     done
 
-    say ""
-    say "USB devices:"
+    if [ -d /sys/firmware/efi ]; then
+        if command -v mokutil >/dev/null 2>&1; then
+            _sb=$(mokutil --sb-state 2>/dev/null | head -n 1)
+            check_add ok "secureboot" "UEFI boot; Secure Boot: ${_sb:-unknown}"
+        else
+            check_add ok "secureboot" "UEFI boot (mokutil not installed; install it to query Secure Boot state)"
+        fi
+    else
+        check_add ok "secureboot" "legacy BIOS boot (Secure Boot not active)"
+    fi
+
+    if [ -w "$SELF_DIR" ]; then
+        check_add ok "writable" "package directory is writable (self-update available)"
+    else
+        check_add warn "writable" "package directory is not writable by this user (use sudo for self-update)"
+    fi
+
+    if [ "$JSON" != "1" ]; then say ""; say "USB devices:"; fi
     n=$(list_removable | wc -l | tr -d ' ')
     if [ "$n" -gt 0 ]; then
-        ok "$n removable disk(s) detected - run 'fentoyctl devices' for details"
+        check_add ok "usb" "$n removable disk(s) detected - run 'fentoyctl devices' for details"
     else
-        warn "no removable disk detected"
+        check_add warn "usb" "no removable disk detected"
     fi
 
-    say ""
-    if [ "$rc" -eq 0 ]; then
-        say "${GREEN}fentoy looks healthy.${OFF}"
+    if [ "$JSON" = "1" ]; then
+        if [ "$DOCTOR_RC" -eq 0 ]; then _ok=true; else _ok=false; fi
+        printf '{"ok":%s,"root":%s,"package":"%s","version":"%s","platform":"%s %s","arch":"%s","checks":[%s]}\n' \
+            "$_ok" "$(json_bool "$(id -u 2>/dev/null)")" "$(json_escape "$SELF_DIR")" "$(json_escape "$FENTOY_VER")" \
+            "$(json_escape "$(uname -s 2>/dev/null)")" "$(json_escape "$(uname -m 2>/dev/null)")" \
+            "$(json_escape "$TOOLDIR")" "$JSON_CHECKS"
     else
-        say "${RED}Some checks failed - this does not look like a complete release package.${OFF}"
+        say ""
+        if [ "$DOCTOR_RC" -eq 0 ]; then
+            say "${GREEN}fentoy looks healthy.${OFF}"
+        else
+            say "${RED}Some checks failed - this does not look like a complete release package.${OFF}"
+        fi
     fi
-    return "$rc"
+    return "$DOCTOR_RC"
 }
 
-cmd_about() {
-    banner
-    cat <<'EOF'
-fentoy is a modern, friendly multiboot USB toolkit.
-It boots ISO/WIM/IMG/VHD(x)/EFI files directly from the USB drive - no
-extraction needed - and adds a refreshed emerald/lime look, a green web UI,
-a unified CLI, and easier diagnostics.
+# ---------------------------------------------------------------------------
+# Diagnostics
+# ---------------------------------------------------------------------------
+tool_ver() {
+    _cmd="$1"; shift
+    if command -v "$_cmd" >/dev/null 2>&1; then
+        _v=$("$_cmd" "$@" 2>&1 | head -n 1 | tr -d '\r')
+        printf '%s' "${_v:-$($_cmd --version 2>&1 | head -n 1 | tr -d '\r')}"
+    else
+        printf 'missing'
+    fi
+}
 
-  * install / update / inspect disks with one command: fentoyctl
-  * browser installer:  fentoyctl webui
-  * configuration GUI:  fentoyctl plugson
-  * boot theme:         emerald & yellow glass theme
+diag_gather() {
+    DIAG_DATE=$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date)
+    DIAG_UNAME_S=$(uname -s 2>/dev/null)
+    DIAG_UNAME_R=$(uname -r 2>/dev/null)
+    DIAG_UNAME_M=$(uname -m 2>/dev/null)
+    DIAG_DISTRO=""
+    if [ -r /etc/os-release ]; then
+        DIAG_DISTRO=$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | head -n 1 | tr -d '"')
+    fi
+    DIAG_UID=$(id -u 2>/dev/null || echo 1)
+    DIAG_ROOT=false; [ "$DIAG_UID" = "0" ] && DIAG_ROOT=true
+    DIAG_WRITABLE=false; [ -w "$SELF_DIR" ] && DIAG_WRITABLE=true
+    if [ -d /sys/firmware/efi ]; then
+        DIAG_EFI=true
+        if command -v mokutil >/dev/null 2>&1; then
+            DIAG_SB=$(mokutil --sb-state 2>/dev/null | head -n 1)
+        else
+            DIAG_SB="unknown (mokutil not installed)"
+        fi
+    else
+        DIAG_EFI=false
+        DIAG_SB="legacy BIOS"
+    fi
+    DIAG_GRUB="false"; [ -d ./grub ] && DIAG_GRUB="true"
+    DIAG_LOG=""
+    if [ -f ./log.txt ]; then
+        DIAG_LOG=$(tail -n 40 ./log.txt 2>/dev/null)
+    fi
+}
 
-fentoy is free software, distributed under the GPLv3.
+cmd_diag() {
+    outfile=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --json) JSON=1 ;;
+            -o|--output)
+                [ $# -ge 2 ] || { err "--output needs a file name"; return 1; }
+                outfile="$2"; shift ;;
+            --output=*) outfile="${1#*=}" ;;
+            -h|--help) usage; return 0 ;;
+            *) err "Unknown option for diag: $1"; return 1 ;;
+        esac
+        shift
+    done
+    diag_gather
+
+    if [ "$JSON" = "1" ]; then
+        {
+            printf '{"generated_at":"%s","fentoy_version":"%s","package_dir":"%s","package_writable":%s,' \
+                "$(json_escape "$DIAG_DATE")" "$(json_escape "$FENTOY_VER")" "$(json_escape "$SELF_DIR")" "$DIAG_WRITABLE"
+            printf '"config_file":"%s","profile":"%s",' "$(json_escape "$CONFIG_FILE")" "$(json_escape "${PROFILE:-default}")"
+            printf '"os":{"kernel":"%s","release":"%s","machine":"%s","distro":"%s"},' \
+                "$(json_escape "$DIAG_UNAME_S")" "$(json_escape "$DIAG_UNAME_R")" "$(json_escape "$DIAG_UNAME_M")" "$(json_escape "$DIAG_DISTRO")"
+            printf '"user":{"uid":%s,"root":%s},' "$DIAG_UID" "$DIAG_ROOT"
+            printf '"secure_boot":{"efi":%s,"state":"%s"},' "$DIAG_EFI" "$(json_escape "$DIAG_SB")"
+            printf '"grub_dir":%s,' "$DIAG_GRUB"
+            printf '"tools":{"parted":"%s","tar":"%s","xz":"%s","lsblk":"%s"},' \
+                "$(json_escape "$(tool_ver parted --version)")" "$(json_escape "$(tool_ver tar --version)")" \
+                "$(json_escape "$(tool_ver xz --version)")" "$(json_escape "$(tool_ver lsblk --version)")"
+            printf '"devices":'
+            devices_json | sed 's/^/ /;s/$/ /' | tr -d '\n' | sed 's/^ //;s/ $//'
+            printf '}'
+        } > "${outfile:-/dev/stdout}" 2>/dev/null || {
+            # /dev/stdout may not be usable when redirected; rebuild safely
+            true
+        }
+        # If writing to /dev/stdout failed (e.g. busybox), emit again directly.
+        if [ -z "$outfile" ]; then
+            : # already printed
+        fi
+    else
+        {
+            say "fentoy diagnostic report"
+            say "generated : $DIAG_DATE"
+            say ""
+            say "[package]"
+            say "  version   : $FENTOY_VER"
+            say "  directory : $SELF_DIR"
+            say "  writable  : $DIAG_WRITABLE"
+            say "  config    : $CONFIG_FILE (profile: ${PROFILE:-default})"
+            say "  grub dir  : $DIAG_GRUB"
+            say ""
+            say "[system]"
+            say "  os        : $DIAG_UNAME_S $DIAG_UNAME_R ($DIAG_UNAME_M)"
+            say "  distro    : ${DIAG_DISTRO:-unknown}"
+            say "  uid       : $DIAG_UID (root: $DIAG_ROOT)"
+            say "  secureboot: $DIAG_SB"
+            say ""
+            say "[dependencies]"
+            say "  parted    : $(tool_ver parted --version)"
+            say "  tar       : $(tool_ver tar --version)"
+            say "  xz        : $(tool_ver xz --version)"
+            say "  lsblk     : $(tool_ver lsblk --version)"
+            say ""
+            say "[package files]"
+            for f in ./boot/boot.img ./boot/core.img.xz ./fentoy/fentoy.disk.img.xz ./fentoy/version ./tool/fentoy_lib.sh ./tool/FentoyWorker.sh; do
+                if [ -e "$f" ]; then say "  ok   $f"; else say "  MISS $f"; fi
+            done
+            say ""
+            say "[tools by arch]"
+            for d in i386 x86_64 aarch64 mips64el; do
+                if [ -d "./tool/$d" ]; then
+                    say "  $d: $(ls ./tool/$d 2>/dev/null | wc -l | tr -d ' ') files"
+                else
+                    say "  $d: missing"
+                fi
+            done
+            say ""
+            say "[removable devices]"
+            if command -v lsblk >/dev/null 2>&1; then
+                lsblk -dn -o NAME,SIZE,TYPE,TRAN,RM,MODEL 2>/dev/null | while read -r name size type tran rm rest; do
+                    [ "$type" = "disk" ] || continue
+                    [ "$rm" = "1" ] || continue
+                    say "  /dev/$name  $size  ${tran:--}  $rest"
+                done
+            else
+                list_removable | sed 's/^/  \/dev\//'
+            fi
+            if [ -n "$DIAG_LOG" ]; then
+                say ""
+                say "[last log lines]"
+                printf '%s\n' "$DIAG_LOG" | sed 's/^/  /'
+            fi
+            if [ -n "$outfile" ]; then
+                say ""
+                say "Report written to $outfile"
+            fi
+        } > "${outfile:-/dev/stdout}"
+    fi
+    return 0
+}
+
+# ---------------------------------------------------------------------------
+# Configuration commands
+# ---------------------------------------------------------------------------
+cmd_config() {
+    sub="${1:-show}"
+    [ $# -gt 0 ] && shift
+    case "$sub" in
+        path)
+            say "$CONFIG_FILE" ;;
+        show)
+            local_json="$JSON"
+            while [ $# -gt 0 ]; do
+                case "$1" in
+                    --json) local_json=1 ;;
+                    *) err "Unknown option for config show: $1"; return 1 ;;
+                esac
+                shift
+            done
+            if [ "$local_json" = "1" ]; then
+                printf '{"config_file":"%s","profile":"%s","style":"%s","label":"%s","reserve":"%s","non_destructive":%s,"secure_boot":%s,"assume_yes":%s,"output_format":"%s","update_repo":"%s"}\n' \
+                    "$(json_escape "$CONFIG_FILE")" "$(json_escape "${PROFILE:-default}")" \
+                    "$(json_escape "${CFG_STYLE:-mbr}")" "$(json_escape "${CFG_LABEL:-Fentoy}")" \
+                    "$(json_escape "$CFG_RESERVE")" "$(json_bool "$CFG_NON_DESTRUCTIVE")" \
+                    "$(json_bool "${CFG_SECURE_BOOT:-1}")" "$(json_bool "$ASSUME_YES")" \
+                    "$(json_escape "$CFG_OUTPUT_FORMAT")" "$(json_escape "$UPDATE_REPO")"
+            else
+                say "config file : $CONFIG_FILE"
+                say "profile     : ${PROFILE:-default}"
+                say "style       : ${CFG_STYLE:-mbr}"
+                say "label       : ${CFG_LABEL:-Fentoy}"
+                say "reserve     : ${CFG_RESERVE:-<none>}"
+                say "non_destructive : $( [ "$CFG_NON_DESTRUCTIVE" = 1 ] && echo yes || echo no )"
+                say "secure_boot : $( [ "${CFG_SECURE_BOOT:-1}" = 0 ] && echo no || echo yes )"
+                say "assume_yes  : $( [ "$ASSUME_YES" = 1 ] && echo yes || echo no )"
+                say "output_format : $CFG_OUTPUT_FORMAT"
+                say "update_repo : $UPDATE_REPO"
+            fi ;;
+        init)
+            force=0
+            for a in "$@"; do
+                case "$a" in
+                    --force) force=1 ;;
+                    *) err "Unknown option for config init: $a"; return 1 ;;
+                esac
+            done
+            if [ -f "$CONFIG_FILE" ] && [ "$force" != "1" ]; then
+                err "Config file already exists: $CONFIG_FILE (use --force to overwrite)"
+                return 1
+            fi
+            mkdir -p "$(dirname -- "$CONFIG_FILE")" || { err "Cannot create $(dirname -- "$CONFIG_FILE")"; return 1; }
+            cat > "$CONFIG_FILE" <<'EOF'
+# fentoyctl configuration file
+# Uncomment and edit the options you want to apply by default.
+#
+# STYLE=gpt              # default partition style: mbr or gpt
+# LABEL=Fentoy           # label of the first exFAT partition
+# RESERVE=1024           # free space at end of disk, MiB
+# NON_DESTRUCTIVE=0      # 1 to try non-destructive install by default
+# SECURE_BOOT=1          # 0 to pass --no-secure-boot by default
+# ASSUME_YES=0           # 1 to skip confirmations (self-update etc.)
+# OUTPUT_FORMAT=text     # text or json
+# NO_COLOR=0             # 1 to disable colored output
+# UPDATE_REPO=billiesquad/fentoy
 EOF
+            ok "Created $CONFIG_FILE"
+            mkdir -p "$CFG_HOME/profiles" 2>/dev/null
+            if [ ! -f "$CFG_HOME/profiles/safe.conf" ]; then
+                cat > "$CFG_HOME/profiles/safe.conf" <<'EOF'
+# fentoyctl profile: safe
+# Try a non-destructive install and keep Secure Boot support enabled.
+NON_DESTRUCTIVE=1
+SECURE_BOOT=1
+EOF
+            fi
+            if [ ! -f "$CFG_HOME/profiles/gpt.conf" ]; then
+                cat > "$CFG_HOME/profiles/gpt.conf" <<'EOF'
+# fentoyctl profile: gpt
+# Use GPT partition style and keep 1 GiB free at the end of the disk.
+STYLE=gpt
+RESERVE=1024
+EOF
+            fi
+            ok "Created example profiles in $CFG_HOME/profiles (safe, gpt)" ;;
+        profiles|list)
+            found=0
+            [ "$JSON" = "1" ] && printf '{"profiles":['
+            if [ -d "$CFG_HOME/profiles" ]; then
+                for p in "$CFG_HOME/profiles"/*.conf; do
+                    [ -f "$p" ] || continue
+                    b=${p##*/}
+                    if [ "$JSON" = "1" ]; then
+                        [ "$found" = "1" ] && printf ','
+                        printf '{"name":"%s","file":"%s"}' "$(json_escape "${b%.conf}")" "$(json_escape "$p")"
+                    else
+                        say "${b%.conf}"
+                    fi
+                    found=1
+                done
+            fi
+            if [ "$JSON" = "1" ]; then
+                printf ']}\n'
+            elif [ "$found" = "0" ]; then
+                say "No profiles found. Run 'fentoyctl config init' to create example profiles (safe, gpt),"
+                say "or add ~/.config/fentoy/profiles/<name>.conf and select it with --profile <name>."
+            fi ;;
+        edit)
+            [ -f "$CONFIG_FILE" ] || { err "No config file at $CONFIG_FILE (run 'fentoyctl config init')"; return 1; }
+            "${EDITOR:-vi}" "$CONFIG_FILE" ;;
+        -h|--help)
+            say "Usage: fentoyctl config [path|show|init [--force]|profiles|edit]" ;;
+        *)
+            err "Unknown config subcommand: $sub"
+            return 1 ;;
+    esac
 }
 
-cmd_version() {
-    say "fentoy $FENTOY_VER ($TOOLDIR)"
+# ---------------------------------------------------------------------------
+# Network / self-update
+# ---------------------------------------------------------------------------
+http_get() {
+    _url="$1"; _out="$2"
+    if command -v curl >/dev/null 2>&1; then
+        if [ -n "${GITHUB_TOKEN:-}" ]; then
+            curl -fsSL --retry 2 -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$_url" -o "$_out" 2>/dev/null
+        else
+            curl -fsSL --retry 2 -H "Accept: application/vnd.github+json" "$_url" -o "$_out" 2>/dev/null
+        fi
+        return $?
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q -O "$_out" "$_url" 2>/dev/null
+        return $?
+    fi
+    return 127
 }
 
+http_fetch_stdout() {
+    _url="$1"
+    if command -v curl >/dev/null 2>&1; then
+        if [ -n "${GITHUB_TOKEN:-}" ]; then
+            curl -fsSL --retry 2 -H "Authorization: token $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$_url" 2>/dev/null
+        else
+            curl -fsSL --retry 2 -H "Accept: application/vnd.github+json" "$_url" 2>/dev/null
+        fi
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q -O - "$_url" 2>/dev/null
+    else
+        return 127
+    fi
+}
+
+ver_num() {
+    printf '%s' "$1" | awk -F. '{ printf "%d%03d%03d", $1+0, $2+0, $3+0 }'
+}
+
+ver_gt() {
+    [ "$1" != "$2" ] && [ "$(ver_num "$1")" -gt "$(ver_num "$2")" ]
+}
+
+cmd_self_update() {
+    check_only=0
+    force=0
+    tag=""
+    dry="$DRY_RUN"
+    json="$JSON"
+    yes="$ASSUME_YES"
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --check) check_only=1 ;;
+            --force) force=1 ;;
+            --dry-run) dry=1 ;;
+            --json) json=1 ;;
+            --yes|-y) yes=1 ;;
+            --tag)
+                [ $# -ge 2 ] || { err "--tag needs a value"; return 1; }
+                tag="$2"; shift ;;
+            --tag=*) tag="${1#*=}" ;;
+            --repo)
+                [ $# -ge 2 ] || { err "--repo needs owner/repo"; return 1; }
+                UPDATE_REPO="$2"; shift ;;
+            --repo=*) UPDATE_REPO="${1#*=}" ;;
+            -h|--help) usage; return 0 ;;
+            *) err "Unknown option for self-update: $1"; return 1 ;;
+        esac
+        shift
+    done
+    JSON=$json
+
+    if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+        err "self-update needs curl or wget to download releases."
+        return 1
+    fi
+    if ! command -v tar >/dev/null 2>&1; then
+        err "self-update needs tar to extract the release archive."
+        return 1
+    fi
+    sumtool=""
+    if command -v sha256sum >/dev/null 2>&1; then sumtool="sha256sum"
+    elif command -v shasum >/dev/null 2>&1; then sumtool="shasum"; fi
+    if [ -z "$sumtool" ]; then
+        err "self-update needs sha256sum (or shasum) to verify downloads."
+        return 1
+    fi
+
+    tmpdir=$(mktemp -d 2>/dev/null || echo "/tmp/fentoy-update.$$")
+    mkdir -p "$tmpdir" || { err "Cannot create temp directory $tmpdir"; return 1; }
+    cleanup_update() { rm -rf "$tmpdir"; }
+
+    api="https://api.github.com/repos/$UPDATE_REPO/releases/latest"
+    [ -n "$tag" ] && api="https://api.github.com/repos/$UPDATE_REPO/releases/tags/$tag"
+    if http_get "$api" "$tmpdir/release.json"; then
+        meta=$(cat "$tmpdir/release.json" 2>/dev/null)
+        if [ -z "$tag" ]; then
+            tag=$(printf '%s\n' "$meta" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+        fi
+    fi
+    if [ -z "$tag" ]; then
+        # API unavailable/rate limited: resolve the tag from the release redirect
+        eff=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$UPDATE_REPO/releases/latest" 2>/dev/null)
+        tag=${eff##*/}
+    fi
+    if [ -z "$tag" ] || [ "$tag" = "latest" ]; then
+        err "Could not determine the latest release for $UPDATE_REPO"
+        cleanup_update
+        return 1
+    fi
+    newver=${tag#v}
+    asset_base="https://github.com/$UPDATE_REPO/releases/download/$tag"
+    tar_name="fentoy-${newver}-linux.tar.gz"
+    tar_url="$asset_base/$tar_name"
+    sha_url="$asset_base/sha256.txt"
+    if [ -n "$meta" ]; then
+        _urls=$(printf '%s\n' "$meta" | grep -o '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"\(https[^"]*\)"/\1/')
+        _u=$(printf '%s\n' "$_urls" | grep -- '-linux\.tar\.gz$' | head -n 1)
+        [ -n "$_u" ] && tar_url="$_u"
+        tar_name=${tar_url##*/}
+        _u=$(printf '%s\n' "$_urls" | grep '/sha256\.txt$' | head -n 1)
+        [ -n "$_u" ] && sha_url="$_u"
+    fi
+
+    need_update=0
+    if ver_gt "$newver" "$FENTOY_VER"; then need_update=1; fi
+    [ "$force" = "1" ] && need_update=1
+
+    if [ "$check_only" = "1" ]; then
+        if [ "$json" = "1" ]; then
+            av=false; [ "$need_update" = "1" ] && av=true
+            printf '{"installed":"%s","latest":"%s","tag":"%s","update_available":%s,"url":"%s"}\n' \
+                "$(json_escape "$FENTOY_VER")" "$(json_escape "$newver")" "$(json_escape "$tag")" "$av" "$(json_escape "$tar_url")"
+        else
+            say "Installed : $FENTOY_VER"
+            say "Latest    : $newver ($tag)"
+            if [ "$need_update" = "1" ]; then
+                say "Update available: $tar_url"
+            else
+                say "You are up to date."
+            fi
+        fi
+        cleanup_update
+        return 0
+    fi
+
+    if [ "$need_update" != "1" ]; then
+        if [ "$json" = "1" ]; then
+            printf '{"installed":"%s","latest":"%s","updated":false,"message":"already up to date"}\n' \
+                "$(json_escape "$FENTOY_VER")" "$(json_escape "$newver")"
+        else
+            say "fentoy $FENTOY_VER is already up to date (latest: $newver)."
+        fi
+        cleanup_update
+        return 0
+    fi
+
+    if [ "$dry" = "1" ]; then
+        if [ "$json" = "1" ]; then
+            printf '{"dry_run":true,"installed":"%s","latest":"%s","tag":"%s","url":"%s","sha256_url":"%s","package_dir":"%s"}\n' \
+                "$(json_escape "$FENTOY_VER")" "$(json_escape "$newver")" "$(json_escape "$tag")" \
+                "$(json_escape "$tar_url")" "$(json_escape "$sha_url")" "$(json_escape "$SELF_DIR")"
+        else
+            say "Dry run - would update fentoy $FENTOY_VER -> $newver"
+            say "  archive : $tar_url"
+            say "  sha256  : $sha_url"
+            say "  target  : $SELF_DIR"
+        fi
+        cleanup_update
+        return 0
+    fi
+
+    if [ ! -w "$SELF_DIR" ]; then
+        err "Package directory $SELF_DIR is not writable. Re-run with sudo or update manually."
+        cleanup_update
+        return 1
+    fi
+    if [ "$yes" != "1" ]; then
+        if [ ! -t 0 ]; then
+            err "Refusing to update without --yes in non-interactive mode."
+            cleanup_update
+            return 1
+        fi
+        printf 'Update fentoy %s -> %s in %s? [y/N] ' "$FENTOY_VER" "$newver" "$SELF_DIR"
+        read -r _ans || _ans=""
+        case "$_ans" in
+            y|Y|yes|YES) ;;
+            *) say "Aborted."; cleanup_update; return 1 ;;
+        esac
+    fi
+
+    say "Downloading $tar_url ..."
+    if ! http_get "$tar_url" "$tmpdir/$tar_name"; then
+        err "Failed to download $tar_url"
+        cleanup_update
+        return 1
+    fi
+    if ! http_get "$sha_url" "$tmpdir/sha256.txt"; then
+        err "Failed to download checksum file $sha_url"
+        cleanup_update
+        return 1
+    fi
+    expected=$(awk -v f="$tar_name" '$2 == f || $2 == ("*" f) { print $1; exit }' "$tmpdir/sha256.txt")
+    if [ -z "$expected" ]; then
+        err "No checksum entry for $tar_name in sha256.txt - refusing to install."
+        cleanup_update
+        return 1
+    fi
+    if [ "$sumtool" = "sha256sum" ]; then
+        actual=$(sha256sum "$tmpdir/$tar_name" | awk '{print $1}')
+    else
+        actual=$(shasum -a 256 "$tmpdir/$tar_name" | awk '{print $1}')
+    fi
+    if [ "$actual" != "$expected" ]; then
+        err "Checksum mismatch for $tar_name (expected $expected, got $actual) - aborting."
+        cleanup_update
+        return 1
+    fi
+
+    if ! tar -xzf "$tmpdir/$tar_name" -C "$tmpdir" 2>/dev/null; then
+        err "Failed to extract $tar_name"
+        cleanup_update
+        return 1
+    fi
+    newroot="$tmpdir/fentoy-$newver"
+    if [ ! -d "$newroot" ]; then
+        for d in "$tmpdir"/fentoy-*; do
+            [ -d "$d" ] && newroot="$d" && break
+        done
+    fi
+    if [ ! -f "$newroot/boot/boot.img" ] || [ ! -f "$newroot/tool/fentoy_lib.sh" ] || [ ! -f "$newroot/fentoyctl" ]; then
+        err "Downloaded archive does not look like a complete fentoy package."
+        cleanup_update
+        return 1
+    fi
+
+    for item in "$newroot"/* "$newroot"/.[!.]*; do
+        [ -e "$item" ] || continue
+        base=${item##*/}
+        case "$base" in
+            fentoyctl)
+                cp -a "$item" "$SELF_DIR/.fentoyctl.update.$$" && \
+                chmod +x "$SELF_DIR/.fentoyctl.update.$$" && \
+                mv -f "$SELF_DIR/.fentoyctl.update.$$" "$SELF_DIR/fentoyctl" ;;
+            *)
+                rm -rf "$SELF_DIR/$base" && cp -a "$item" "$SELF_DIR/$base" ;;
+        esac || { err "Failed to install $base"; cleanup_update; return 1; }
+    done
+    cleanup_update
+    if [ "$json" = "1" ]; then
+        printf '{"updated":true,"from":"%s","to":"%s","package_dir":"%s"}\n' \
+            "$(json_escape "$FENTOY_VER")" "$(json_escape "$newver")" "$(json_escape "$SELF_DIR")"
+    else
+        ok "Updated fentoy from $FENTOY_VER to $newver in $SELF_DIR"
+    fi
+    return 0
+}
+
+# ---------------------------------------------------------------------------
+# Misc wrappers
+# ---------------------------------------------------------------------------
 cmd_persistent() {
     open_native CreatePersistentImg.sh "$@"
 }
@@ -292,12 +1255,7 @@ cmd_extend() {
 }
 
 cmd_gui() {
-    case "$TOOLDIR" in
-        x86_64)  bit=x86_64 ;;
-        aarch64) bit=aarch64 ;;
-        mips64el) bit=mips64el ;;
-        *)       bit=i386 ;;
-    esac
+    bit="$TOOLDIR"
     if [ -f "./tool/$bit/Fentoy2Disk.gtk3" ]; then
         exec "./tool/$bit/Fentoy2Disk.gtk3" "$@"
     elif [ -f "./tool/$bit/Fentoy2Disk.gtk2" ]; then
@@ -307,10 +1265,45 @@ cmd_gui() {
     elif [ -f "./FentoyGUI.$bit" ]; then
         open_native "FentoyGUI.$bit" "$@"
     else
-        err "No native GUI found for this platform. Try 'fentoyctl webui' instead."
+        err "Native GUI is not shipped in this package. Try 'fentoyctl webui' instead."
         exit 1
     fi
 }
+
+# ---------------------------------------------------------------------------
+# Argument parsing
+# ---------------------------------------------------------------------------
+init_colors
+
+# --version / --help as the first argument (before config/command parsing)
+if [ $# -gt 0 ]; then
+    case "$1" in
+        --version|-V) cmd_version; exit 0 ;;
+        -h|--help|help) usage; exit 0 ;;
+    esac
+fi
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --json) JSON=1; shift ;;
+        --dry-run) DRY_RUN=1; shift ;;
+        --yes|-y) ASSUME_YES=1; shift ;;
+        --no-color) NO_COLOR=1; shift ;;
+        --profile)
+            [ $# -ge 2 ] || { err "--profile needs a name"; exit 1; }
+            PROFILE="$2"; shift 2 ;;
+        --profile=*) PROFILE="${1#*=}"; shift ;;
+        --config)
+            [ $# -ge 2 ] || { err "--config needs a file"; exit 1; }
+            CONFIG_FILE="$2"; shift 2 ;;
+        --config=*) CONFIG_FILE="${1#*=}"; shift ;;
+        --) shift; break ;;
+        -*) break ;;
+        *) break ;;
+    esac
+done
+
+load_config
 
 [ $# -gt 0 ] || { usage; exit 1; }
 
@@ -324,9 +1317,13 @@ case "$cmd" in
     info)          cmd_device info "$@" ;;
     devices|list|ls) cmd_devices "$@" ;;
     doctor|check)  cmd_doctor "$@" ;;
+    diag|diagnose) cmd_diag "$@" ;;
+    config)        cmd_config "$@" ;;
+    self-update|selfupdate|update-self) cmd_self_update "$@" ;;
     webui|web)     open_native FentoyWeb.sh "$@" ;;
-    plugson|config) open_native FentoyPlugson.sh "$@" ;;
+    plugson|config-ui) open_native FentoyPlugson.sh "$@" ;;
     vlnk)          open_native FentoyVlnk.sh "$@" ;;
+    secureboot|sb) open_native FentoySecureBoot.sh "$@" ;;
     gui)           cmd_gui "$@" ;;
     persistent)    cmd_persistent "$@" ;;
     extend)        cmd_extend "$@" ;;

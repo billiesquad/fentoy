@@ -59,8 +59,8 @@ typedef enum FENTOY_FS
 #define DRIVE_ACCESS_TIMEOUT        15000		// How long we should retry drive access (in ms)
 #define DRIVE_ACCESS_RETRIES        150			// How many times we should retry
 
-#define IsFileExist(Fmt, ...) IsPathExist(FALSE, Fmt, __VA_ARGS__)
-#define IsDirExist(Fmt, ...)  IsPathExist(TRUE, Fmt, __VA_ARGS__)
+#define IsFileExist(Fmt, ...) IsPathExist(FALSE, Fmt, ##__VA_ARGS__)
+#define IsDirExist(Fmt, ...)  IsPathExist(TRUE, Fmt, ##__VA_ARGS__)
 
 #define safe_sprintf(dst, fmt, ...) sprintf_s(dst, sizeof(dst), fmt, __VA_ARGS__)
 #define safe_strcpy(dst, src)  strcpy_s(dst, sizeof(dst), src)

@@ -23,6 +23,15 @@ cp -a $VTOOLDIR/mkexfatfs /bin/mkfs.exfat
 /usr/local/sbin/busybox --install /usr/local/sbin/
 tar xf /usr/local/sbin/ntfs-3g.tar.gz -C /
 
-/fentoy/tool/x86_64/Fentoy2Disk.gtk3 --kiosk
+# The package root inside the LiveCD is /fentoy (fentoy.xzm contains it at the
+# top level): the GTK3 UI reads ./Fentoy2Disk.ini, ./boot/boot.img and
+# ./tool/FentoyGTK.glade from there. Keep this binary in sync with
+# INSTALL/fentoy_pack.sh.
+if [ -x /fentoy/tool/x86_64/Fentoy2Disk.gtk3 ]; then
+    cd /fentoy && ./tool/x86_64/Fentoy2Disk.gtk3 --kiosk
+else
+    echo "Fentoy2Disk.gtk3 is missing from this LiveCD image." > /dev/tty1
+    sleep 15
+fi
 
 reboot -f

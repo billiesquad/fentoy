@@ -3,7 +3,7 @@
 rm -f fentoy_efiboot.img.*
 
 cd ISO
-mkisofs -R -D -sysid FENTOY -V FENTOY -P "longpanda admin@ventoy.net" -p 'fentoy' -o ../fentoy_efiboot.img ./ 
+mkisofs -R -D -sysid FENTOY -V FENTOY -P "Fentoy" -p 'fentoy' -o ../fentoy_efiboot.img ./ 
 cd ..
 
 xz --check=crc32 fentoy_efiboot.img

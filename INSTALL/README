@@ -36,11 +36,36 @@ Usage:  sudo bash FentoyVlnk.sh CMD FILE
    -h           print this help
 
 
+========= FentoySecureBoot.sh =============
+Helper to use Fentoy on Secure Boot systems with your own Machine Owner Key:
+Fentoy boots through the Microsoft-signed Rocky Linux shim; the Fentoy loaders
+are signed with your personal key, which you enroll in the MOK list.
+
+sudo sh FentoySecureBoot.sh keygen                 create ~/.config/fentoy/secureboot/fentoy-SB.{key,crt,cer}
+sudo sh FentoySecureBoot.sh sign --disk /dev/sdX   sign Fentoy EFI loaders in partition 2 of the disk
+sudo sh FentoySecureBoot.sh verify --disk /dev/sdX check the signatures with sbverify
+sudo sh FentoySecureBoot.sh enroll                 import the certificate with mokutil (one reboot)
+sudo sh FentoySecureBoot.sh status                 show Secure Boot / MOK state
+
+See SecureBoot.md in the source tree for details and the Secure Boot policy options.
+Re-run 'sign' after every install or upgrade of the USB disk.
+
+
 ========= fentoyctl ===================
 sudo ./fentoyctl doctor            check environment and package files
 sudo ./fentoyctl devices           list removable disks
 sudo ./fentoyctl install /dev/sdX  install fentoy to a disk
+sudo ./fentoyctl update /dev/sdX   upgrade fentoy on a disk
+sudo ./fentoyctl info /dev/sdX     show fentoy version / Secure Boot state on a disk
 sudo ./fentoyctl webui             start the green browser-based GUI
+
+Global options: --json, --dry-run, --yes, --profile <name>, --config <file>
+Profiles live in ~/.config/fentoy/profiles/<name>.conf (STYLE, LABEL, RESERVE,
+NON_DESTRUCTIVE, SECURE_BOOT, ASSUME_YES); 'fentoyctl config init' writes a
+sample config and 'fentoyctl config profiles' lists profiles.
+Other commands: device aliases (install/force-install/update/info), plugson,
+vlnk, persistent, extend, secureboot, doctor --json, diag [-o file] [--json],
+self-update [--check|--tag TAG|--dry-run|--yes], version, about.
 
 
 ========== CreatePersistentImg.sh ===============

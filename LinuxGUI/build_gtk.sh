@@ -88,6 +88,11 @@ build_func() {
 
 build_func "gcc" '64' 'x86_64' 'gtk3'
 
+# "x64" builds only the native x86_64 GTK3 UI (used for the LiveCD kiosk).
+if [ "$1" = "x64" ]; then
+    exit $?
+fi
+
 build_func "gcc" '64' 'x86_64' 'gtk2'
 
 build_func "gcc -m32" '32' 'i386' 'gtk2'

@@ -2,36 +2,217 @@ name: Fentoy CI
 
 on:
   push:
-    branches: [ master ]
+    branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
-    branches: [ master ]
-  
+    branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
-  build:
+  # ---------------------------------------------------------------------------
+  # 1. Source scan: every tracked *text* source file must be free of upstream
+  #    product strings. Legacy prebuilt binaries committed to the repository
+  #    are not scanned here; the built artifacts are fully scanned in the
+  #    Linux job (scripts/scan_artifacts.sh) with zero tolerance.
+  # ---------------------------------------------------------------------------
+  scan:
+    name: Source scan (tracked text files)
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v3
-    - name: Run docker compose up
-      run: docker compose up
-    - uses: actions/upload-artifact@v4
-      with:
-        name: fentoy-windows
-        path: INSTALL/fentoy-*windows*
-    - uses: actions/upload-artifact@v4
-      with:
-        name: fentoy-linux
-        path: INSTALL/fentoy-*linux*
-    - uses: actions/upload-artifact@v4
-      with:
-        name: fentoy-livecd
-        path: INSTALL/fentoy-*livecd*
-    - uses: actions/upload-artifact@v4
-      with:
-        name: SHA256SUM
-        path: INSTALL/sha256.txt
-    - uses: actions/upload-artifact@v4
-      with:
-        name: xxx-build-log
-        path: DOC/build.log
+      - uses: actions/checkout@v4
+      - name: Scan tracked text sources
+        run: |
+          set -o pipefail
+          python3 scripts/scan_tree.py --git-tracked --text-only --list-skipped | tee scan.log
+          {
+            echo "### Upstream-string scan (tracked text files)"
+            echo '```'
+            tail -n 1 scan.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # 2. Windows executables: MinGW-w64 GCC (x86/x64) + llvm-mingw (ARM/ARM64).
+  # ---------------------------------------------------------------------------
+  windows:
+    name: Windows executables (MinGW-w64 + llvm-mingw)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64 toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            binutils-mingw-w64-x86-64 binutils-mingw-w64-i686
+      - name: Install llvm-mingw (ARM / ARM64 targets)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          url=$(gh api repos/mstorsjo/llvm-mingw/releases/latest \
+            --jq '.assets[] | select(.name | test("^llvm-mingw-[0-9]+-ucrt-ubuntu-[0-9.]+-x86_64\\.tar\\.xz$")) | .browser_download_url' \
+            | head -n 1)
+          test -n "$url"
+          echo "downloading $url"
+          curl -fL --retry 3 -o /tmp/llvm-mingw.tar.xz "$url"
+          mkdir -p "$RUNNER_TEMP/llvm-mingw"
+          tar -xJf /tmp/llvm-mingw.tar.xz -C "$RUNNER_TEMP/llvm-mingw" --strip-components=1
+          rm -f /tmp/llvm-mingw.tar.xz
+          echo "LLVM_MINGW_BIN=$RUNNER_TEMP/llvm-mingw/bin" >> "$GITHUB_ENV"
+      - name: Build Fentoy2Disk, FentoyPlugson and FentoyVlnk
+        env:
+          FENTOY_CI: "1"
+        run: |
+          set -euo pipefail
+          bash scripts/windows/build_fentoy2disk.sh all
+          bash scripts/windows/build_plugson.sh all
+          bash scripts/windows/build_vlnk.sh x64
+      - name: Verify embedded manifests
+        run: |
+          python3 - <<'PY'
+          import sys
+          # path -> requires requireAdministrator (GUI installers do; FentoyVlnk does not)
+          exes = {
+              "INSTALL/Fentoy2Disk.exe": True,
+              "INSTALL/Fentoy2Disk_X64.exe": True,
+              "INSTALL/Fentoy2Disk_ARM.exe": True,
+              "INSTALL/Fentoy2Disk_ARM64.exe": True,
+              "INSTALL/FentoyPlugson.exe": True,
+              "INSTALL/FentoyPlugson_X64.exe": True,
+              "INSTALL/FentoyVlnk.exe": False,
+          }
+          bad = []
+          for path, need_admin in exes.items():
+              data = open(path, "rb").read()
+              if b"Microsoft.Windows.Common-Controls" not in data:
+                  bad.append(f"{path}: missing Common-Controls v6 manifest")
+              if need_admin and b"requireAdministrator" not in data:
+                  bad.append(f"{path}: missing requireAdministrator")
+              if need_admin and b"asInvoker" in data:
+                  bad.append(f"{path}: unexpected asInvoker manifest")
+              print(f"verified {path} ({len(data)} bytes, admin={need_admin})")
+          if bad:
+              sys.exit("\n".join(bad))
+          PY
+      - name: Scan Windows executables
+        run: python3 scripts/scan_tree.py INSTALL/Fentoy2Disk.exe INSTALL/Fentoy2Disk_X64.exe INSTALL/Fentoy2Disk_ARM.exe INSTALL/Fentoy2Disk_ARM64.exe INSTALL/FentoyPlugson.exe INSTALL/FentoyPlugson_X64.exe INSTALL/FentoyVlnk.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exes
+          if-no-files-found: error
+          path: |
+            INSTALL/Fentoy2Disk.exe
+            INSTALL/Fentoy2Disk_X64.exe
+            INSTALL/Fentoy2Disk_ARM.exe
+            INSTALL/Fentoy2Disk_ARM64.exe
+            INSTALL/FentoyPlugson.exe
+            INSTALL/FentoyPlugson_X64.exe
+            INSTALL/FentoyVlnk.exe
+
+  # ---------------------------------------------------------------------------
+  # 3. Linux / LiveCD / packages: full upstream build inside a CentOS 7
+  #    container (EOL, so the Dockerfile points yum at vault.centos.org) driven
+  #    with `docker run --privileged`, because current GitHub JS actions do
+  #    not run on CentOS 7. Then fully unpack and scan every artifact, write
+  #    sha256.txt and upload the release set.
+  # ---------------------------------------------------------------------------
+  linux:
+    name: Linux + LiveCD build (CentOS 7 container), artifact scan, checksums
+    runs-on: ubuntu-latest
+    needs: [ scan, windows ]
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install artifact-unpack tools on the runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            squashfs-tools xorriso cpio mtools python3
+      - name: Fetch Windows executables built in the windows job
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-exes
+          path: INSTALL
+      - name: Build CentOS 7 build container
+        run: docker build -t fentoy-build:centos7 .
+      - name: Build and package Linux tarball, LiveCD ISO and Windows zip
+        run: |
+          set -euo pipefail
+          docker run --rm --privileged --name fentoy-build \
+            -v "$PWD":/fentoy \
+            -e FENTOY_KEEP_VERSION=1 \
+            fentoy-build:centos7 \
+            sh -c 'cd /fentoy/INSTALL && sh docker_ci_build.sh'
+      - name: Collect artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp INSTALL/fentoy-*-linux.tar.gz INSTALL/fentoy-*-windows.zip INSTALL/fentoy-*-livecd.iso dist/
+          cp DOC/build.log dist/build.log
+          ls -la dist
+      - name: Fully unpack and scan every artifact (must be 0 suspicious)
+        run: sh scripts/scan_artifacts.sh dist "$RUNNER_TEMP/artifact_scan"
+      - name: Generate SHA-256 checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum fentoy-*-linux.tar.gz fentoy-*-windows.zip fentoy-*-livecd.iso > sha256.txt
+          cat sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fentoy-release
+          if-no-files-found: error
+          path: dist/*
+
+  # ---------------------------------------------------------------------------
+  # 4. Signed release: tags only. Every asset is signed keylessly with
+  #    Sigstore cosign (sign-blob) and published with `gh release`.
+  # ---------------------------------------------------------------------------
+  release:
+    name: Signed release (tags only)
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    needs: [ linux ]
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch verified artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: fentoy-release
+          path: dist
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+      - name: Sign every release asset (keyless Sigstore bundle)
+        run: |
+          set -euo pipefail
+          cd dist
+          rm -f build.log
+          for f in fentoy-*-linux.tar.gz fentoy-*-windows.zip fentoy-*-livecd.iso sha256.txt; do
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+          done
+          ls -la
+      - name: Create GitHub release and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --verify-tag \
+              --title "fentoy ${TAG#v}" \
+              --notes "fentoy ${TAG#v} release. Built by GitHub Actions from the tagged commit and signed with Sigstore cosign. Verify with: cosign verify-blob --bundle <asset>.sigstore.json --certificate-identity-regexp 'https://github.com/${GITHUB_REPOSITORY}/' --certificate-oidc-issuer https://token.actions.githubusercontent.com <asset>"
+          fi
+          gh release upload "$TAG" dist/* --clobber
+          gh release view "$TAG" --json url,assets --jq '{url: .url, assets: [.assets[] | {name, size}]}'

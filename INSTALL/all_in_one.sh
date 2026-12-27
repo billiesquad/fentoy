@@ -70,7 +70,9 @@ sh build_aarch64.sh  >> $LOG 2>&1
 
 cd $FENTOY_PATH/INSTALL
 
-if [ "$1" = "CI" ]; then
+# Release CI keeps the version from grub/grub.cfg (FENTOY_KEEP_VERSION=1);
+# ad-hoc CI builds without it get a date-based version as before.
+if [ "$1" = "CI" ] && [ "$FENTOY_KEEP_VERSION" != "1" ]; then
     Ver=$(date +%m%d%H%M)
     sed "s/FENTOY_VERSION=.*/FENTOY_VERSION=\"$Ver\"/"  -i ./grub/grub.cfg
 fi

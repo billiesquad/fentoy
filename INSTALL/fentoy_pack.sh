@@ -104,6 +104,11 @@ cd -
 cd ../LinuxGUI
 sh language.sh || exit 1
 sh build.sh
+# Build the GTK3 UI for the LiveCD kiosk (x86_64 only). The Linux tarball does not
+# ship native GUIs; Fentoy2Disk.gtk3 is stashed below and injected into the LiveCD initrd.
+if [ -f build_gtk.sh ]; then
+    sh build_gtk.sh x64 || echo "[warning]: failed to build LiveCD GTK3 UI"
+fi
 cd -
 
 cd ../Plugson
@@ -252,7 +257,12 @@ xz --check=crc32 $tmpdir/boot/core.img
 # Rebuild the fentoycli helper so the package never ships a stale binary.
 ( cd ../fentoycli && sh build.sh ) || exit 1
 
-# Native GTK/Qt GUIs are not shipped; the browser UI is used instead.
+# Keep the x86_64 GTK3 UI for the LiveCD kiosk before stripping native GUIs from the tarball.
+rm -f ./Fentoy2Disk.gtk3.xz
+if [ -x ./tool/x86_64/Fentoy2Disk.gtk3 ]; then
+    xz --check=crc32 -c ./tool/x86_64/Fentoy2Disk.gtk3 > ./Fentoy2Disk.gtk3.xz
+fi
+# Native GTK/Qt GUIs are not shipped in the tarball; the browser UI is used instead.
 rm -f ./tool/*/Fentoy2Disk.gtk* ./tool/*/Fentoy2Disk.qt* ./FentoyGUI.*
 
 cp $OPT ./tool $tmpdir/
@@ -260,6 +270,7 @@ cp $OPT Fentoy2Disk.sh $tmpdir/
 cp $OPT FentoyWeb.sh $tmpdir/
 cp $OPT FentoyPlugson.sh $tmpdir/
 cp $OPT FentoyVlnk.sh $tmpdir/
+cp $OPT FentoySecureBoot.sh $tmpdir/
 cp $OPT fentoyctl $tmpdir/
 
 
@@ -271,6 +282,7 @@ dos2unix -q $tmpdir/Fentoy2Disk.sh
 dos2unix -q $tmpdir/FentoyWeb.sh
 dos2unix -q $tmpdir/FentoyPlugson.sh
 dos2unix -q $tmpdir/FentoyVlnk.sh
+dos2unix -q $tmpdir/FentoySecureBoot.sh
 dos2unix -q $tmpdir/fentoyctl
 
 
@@ -331,6 +343,7 @@ chmod +x $tmpdir/Fentoy2Disk.sh
 chmod +x $tmpdir/FentoyWeb.sh
 chmod +x $tmpdir/FentoyPlugson.sh
 chmod +x $tmpdir/FentoyVlnk.sh
+chmod +x $tmpdir/FentoySecureBoot.sh
 chmod +x $tmpdir/fentoyctl
 chmod +x $tmpdir/tool/*.sh
 

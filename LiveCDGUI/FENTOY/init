@@ -50,7 +50,7 @@ else
     test -e /dev/fb0 || { cp /opt/001/sbin/v86d /sbin; modprobe uvesafb mode_option=1024x768-32; }
     if test -e /dev/fb0; then
         rm -r /lib; ln -sf /opt/001/lib64 /lib; ln -sf /opt/001/usr/lib64 /usr/lib
-        /opt/001/usr/bin/fbv -a -c -u -i -k -e -r /FENTOY/background.png 2>/dev/null &
+        /opt/001/usr/bin/fbv -a -c -u -i -k -e -r /FENTOY/wallpaper.png 2>/dev/null &
     fi
 fi
 

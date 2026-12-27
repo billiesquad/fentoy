@@ -270,7 +270,7 @@ cmd_doctor() {
 cmd_about() {
     banner
     cat <<'EOF'
-fentoy is a modern, friendly multiboot USB toolkit derived from Ventoy.
+fentoy is a modern, friendly multiboot USB toolkit.
 It boots ISO/WIM/IMG/VHD(x)/EFI files directly from the USB drive - no
 extraction needed - and adds a refreshed emerald/lime look, a green web UI,
 a unified CLI, and easier diagnostics.

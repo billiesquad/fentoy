@@ -23,7 +23,9 @@
 #include <winternl.h>
 #include <commctrl.h>
 #include <initguid.h>
+#ifndef __MINGW32__
 #include <vds.h>
+#endif
 #include "Fentoy2Disk.h"
 #include "DiskService.h"
 
@@ -113,11 +115,13 @@ BOOL DISK_ShrinkVolume(int DriveIndex, const char* VolumeGuid, CHAR DriveLetter,
 	ret = VDS_ShrinkVolume(DriveIndex, VolumeGuid, DriveLetter, OldBytes, ReduceBytes);
 	if (!ret)
 	{
+#ifndef __MINGW32__
 		if (LASTERR == VDS_E_SHRINK_DIRTY_VOLUME)
 		{
 			Log("VDS shrink return dirty, no need to run powershell.");
 		}
 		else
+#endif
 		{
 			ret = PSHELL_ShrinkVolume(DriveIndex, VolumeGuid, DriveLetter, OldBytes, ReduceBytes);
 		}
