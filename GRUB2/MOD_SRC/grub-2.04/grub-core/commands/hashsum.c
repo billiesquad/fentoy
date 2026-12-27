@@ -63,7 +63,7 @@ hextoval (char c)
 static grub_err_t
 hash_file (grub_file_t file, const gcry_md_spec_t *hash, void *result)
 {
-  int progress = 0;
+  int progress = 0, last_percent = -1;
   grub_uint64_t ro = 0;
   grub_uint64_t div = 0;
   grub_uint64_t total = 0;
@@ -94,8 +94,13 @@ hash_file (grub_file_t file, const gcry_md_spec_t *hash, void *result)
       {
           total += r;
           div = grub_divmod64(total * 100, (grub_uint64_t)file->size, &ro);
-          grub_printf("\rCalculating    %s   %d%%    ", hash->name, (int)div);
-          grub_refresh();
+          /* Redrawing a firmware console is slow on large images. */
+          if (div < 100 && (int)div != last_percent)
+            {
+              last_percent = (int)div;
+              grub_printf ("\rCalculating    %s   %d%%    ", hash->name, last_percent);
+              grub_refresh ();
+            }
       }
     }
   hash->final (context);

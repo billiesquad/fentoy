@@ -687,73 +687,130 @@ print_countdown (struct grub_term_coordinate *pos, int n)
 
 #define GRUB_MENU_PAGE_SIZE 10
 
-/* Match displayed titles so aliases and directory entries are searchable too.
-   Traverse the linked list once per edit, retaining only the active match. */
-static int
-fentoy_find_title (grub_menu_t menu, const char *query, int ordinal, int *count)
+/* The menu owns the titles. Cache matches only while the prompt is active.
+   Typing narrows the previous result set. Movement never scans the menu. */
+struct fentoy_match
 {
-  grub_menu_entry_t entry;
-  grub_size_t len = grub_strlen (query);
-  int index = 0, selected = -1;
+  const char *title;
+  int index;
+};
 
-  *count = 0;
-  for (entry = menu->entry_list; entry; entry = entry->next, ++index)
+static int
+fentoy_title_matches (const char *title, const char *query, grub_size_t len)
+{
+  if (!len)
+    return 1;
+  for (; *title; ++title)
+    if (!grub_strncasecmp (title, query, len))
+      return 1;
+  return 0;
+}
+
+static int
+fentoy_filter (grub_menu_t menu, struct fentoy_match *rows, int previous,
+               const char *query, grub_size_t len)
+{
+  int i, count = 0;
+  if (previous < 0)
     {
-      const char *p;
-      for (p = entry->title; p && *p; ++p)
-        if (grub_strncasecmp (p, query, len) == 0)
+      grub_menu_entry_t entry = menu->entry_list;
+      for (i = 0; entry && i < menu->size; ++i, entry = entry->next)
+        if (entry->title && fentoy_title_matches (entry->title, query, len))
           {
-            if (*count == ordinal)
-              selected = index;
-            ++*count;
-            break;
+            rows[count].index = i;
+            rows[count++].title = entry->title;
           }
     }
-  return selected;
+  else
+    {
+      for (i = 0; i < previous; ++i)
+        if (fentoy_title_matches (rows[i].title, query, len))
+          rows[count++] = rows[i];
+    }
+  return count;
 }
 
 static int
 fentoy_search_prompt (grub_menu_t menu, int original)
 {
+  enum { page = 5 };
+  struct fentoy_match *rows;
   char query[64] = { 0 };
   grub_size_t used = 0;
-  int key, count, selected, ordinal = 0;
+  int key, count, i, start, pos = 0, selected = original;
 
+  if (menu->size <= 0 ||
+      (grub_size_t)menu->size > (grub_size_t)-1 / sizeof (*rows))
+    return original;
+  rows = grub_malloc (sizeof (*rows) * menu->size);
+  if (!rows)
+    {
+      grub_print_error ();
+      return original;
+    }
+  count = fentoy_filter (menu, rows, -1, query, used);
   for (;;)
     {
-      selected = fentoy_find_title (menu, query, ordinal, &count);
       grub_cls ();
-      grub_printf ("Find in this menu\n\n  / %s_\n\n", query);
-      if (selected >= 0)
-        grub_printf ("  %d of %d   %s\n", ordinal + 1, count,
-                     grub_menu_get_entry (menu, selected)->title);
-      else
+      grub_printf ("Find in this menu     %d of %d\n\n  / %s_\n\n",
+                   count ? pos + 1 : 0, count, query);
+      start = pos - pos % page;
+      for (i = start; i < count && i < start + page; ++i)
+        {
+          const char *title = rows[i].title;
+          if (i != pos && grub_strlen (title) > 48)
+            {
+              char short_title[49];
+              int n = 48;
+              while (n && (title[n] & 0xc0) == 0x80)
+                --n;
+              grub_memcpy (short_title, title, n);
+              short_title[n] = 0;
+              grub_printf ("    %s...\n", short_title);
+            }
+          else
+            grub_printf ("  %s %s\n", i == pos ? ">" : " ", title);
+        }
+      if (!count)
         grub_printf ("  No matching title. Use Backspace to edit.\n");
-      grub_printf ("\n  Up/Down  Browse    Enter  Highlight    Esc  Cancel\n");
+      grub_printf ("\n  Up/Down  Move    PgUp/PgDn  Page    Home/End  Jump\n"
+                   "  Enter  Highlight    Esc  Cancel\n");
       grub_refresh ();
       key = grub_getkey ();
       if (key == GRUB_TERM_ESC)
-        return original;
-      if (key == '\r' || key == '\n')
+        break;
+      if (count && (key == '\r' || key == '\n'))
         {
-          if (selected >= 0)
-            return selected;
+          selected = rows[pos].index;
+          break;
         }
-      else if (count && key == GRUB_TERM_KEY_DOWN)
-        ordinal = (ordinal + 1) % count;
+      if (count && key == GRUB_TERM_KEY_DOWN)
+        pos = (pos + 1) % count;
       else if (count && key == GRUB_TERM_KEY_UP)
-        ordinal = ordinal ? ordinal - 1 : count - 1;
+        pos = pos ? pos - 1 : count - 1;
+      else if (count && key == GRUB_TERM_KEY_HOME)
+        pos = 0;
+      else if (count && key == GRUB_TERM_KEY_END)
+        pos = count - 1;
+      else if (count && key == GRUB_TERM_KEY_PPAGE)
+        pos = pos < page ? 0 : pos - page;
+      else if (count && key == GRUB_TERM_KEY_NPAGE)
+        pos = pos + page < count ? pos + page : count - 1;
       else if ((key == '\b' || key == 127) && used)
         {
           query[--used] = 0;
-          ordinal = 0;
+          count = fentoy_filter (menu, rows, -1, query, used);
+          pos = 0;
         }
       else if (key >= 32 && key <= 126 && used < sizeof (query) - 1)
         {
           query[used++] = key;
-          ordinal = 0;
+          count = fentoy_filter (menu, rows, count, query, used);
+          pos = 0;
         }
     }
+  grub_free (rows);
+  return selected;
 }
 
 /* Show the menu and handle menu entry selection.  Returns the menu entry
