@@ -1,138 +1,109 @@
-# Fentoy
+<h1 align="center"><img src="fentoy-brand/assets/fern_logo_512.png" width="38" alt=""> Fentoy</h1>
 
-[Windows ZIP](https://github.com/billiesquad/fentoy/releases/download/1.1.21/fentoy-1.1.21-windows.zip) · [Linux tar.gz](https://github.com/billiesquad/fentoy/releases/download/1.1.21/fentoy-1.1.21-linux.tar.gz) · [Checksums](https://github.com/billiesquad/fentoy/releases/download/1.1.21/sha256.txt)
+<p align="center">One USB drive for your operating systems, installers and recovery tools.</p>
 
-Create a multiboot USB once, then copy ISO, WIM, IMG, VHD(x) or EFI files to its data partition.
-Use **Update** for an existing Fentoy drive. **Install erases the selected drive.** Back up your files first.
-The 1.1.21 boot loaders require Secure Boot to be off.
+<p align="center">
+  <strong><a href="https://github.com/billiesquad/fentoy/releases/latest">Latest release · Fentoy 1.1.21</a></strong><br>
+  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.21/fentoy-1.1.21-windows.zip"><strong>Download for Windows (.zip)</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.21/fentoy-1.1.21-linux.tar.gz"><strong>Download for Linux (.tar.gz)</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.21/sha256.txt">SHA-256 checksums</a>
+</p>
 
-Fentoy is based on Ventoy by longpanda.
+Install Fentoy once, then copy ISO, WIM, IMG, VHD, VHDX or EFI files to the USB drive. Boot from it and choose an image. You can add or remove images later without rebuilding the drive.
 
-**Fentoy’s top OS pick for any PC is [Raye Linux](https://rayelinux.com/).** Check your hardware against the system requirements before installing.
+> [!TIP]
+> **Raye Linux is Fentoy’s top OS pick for any PC.** Check the system requirements and choose an image on the official download page.
+>
+> [Visit rayelinux.com](https://www.rayelinux.com/en/) · **[Download Raye Linux](https://www.rayelinux.com/en/download/)** · [Installation guide](https://www.rayelinux.com/en/docs/installing/)
 
-## Image library for Windows and Linux
+| Boot menu | Offline image library |
+| :---: | :---: |
+| [![Fentoy boot menu with two ISO files and keyboard shortcuts](DOC/screenshots/boot-menu.png)](DOC/screenshots/boot-menu.png) | [![Fentoy Library showing a verified LiveCD image](DOC/screenshots/image-library.png)](DOC/screenshots/image-library.png) |
 
-Extract the entire archive and open **FentoyLibrary.html** in a current desktop browser. Keep the
-`library` folder next to it. The library operates locally without administrator rights or uploads.
+## Get started
 
-- Choose **Open folder** for nested folders, or drop images and their matching `.sha256` files.
-  Use **/** to search by filename or folder. Files with identical paths replace earlier selections.
-- Choose **Check all** to process images one at a time in 4 MiB chunks. You can stop the queue
-  without losing completed results. The **Duplicates** filter finds images with the same SHA-256.
-- **Verified** means the computed digest matches the reference you supplied. **Calculated**
-  means there is no reference. **Save .sha256** creates a checksum for future comparisons.
-  Only use checksums from sources you trust to check the authenticity of downloads.
+> [!WARNING]
+> **Install erases the selected drive.** Back up your files and check the drive name and capacity. Choose **Update** for an existing Fentoy drive. This release requires Secure Boot to be off.
 
-## Find and verify an image
+1. **Verify the archive.** Save [sha256.txt](https://github.com/billiesquad/fentoy/releases/download/1.1.21/sha256.txt) next to it and [check the download](#check-the-download). Extract the entire archive.
+2. **Prepare the USB.** On Windows, run `Fentoy2Disk.exe` as administrator. On Linux, run `./fentoyctl devices` to identify the drive, then `sudo ./fentoyctl webui` and open [the local installer](http://127.0.0.1:24680).
+3. **Copy your images** to the USB data partition. Leave ISO files intact. If the publisher provides a SHA-256 digest, save it alongside the image as `filename.iso.sha256`.
+4. **Boot from the USB.** Press **/** to search the current menu or **M** to check the highlighted image. Press **Enter** to open the selected entry.
 
-On x64 UEFI and legacy BIOS, press **/** to search the current menu by title or alias.
-Type part of a name using ASCII characters. Matching ignores case. Use **↑** and **↓** to
-cycle through results, **Page Up/Down** to move by five matches, **Home/End** to jump,
-**Enter** to highlight one, or **Esc** to keep your previous selection.
-Press **Enter** again in the menu to open the highlighted entry.
+## Check the download
 
-For an image named `rescue.iso`, save the publisher's trusted SHA-256 digest in
-`rescue.iso.sha256` in the same folder. Highlight the image, press **M**, then choose
-**Calculate and check sha256sum**. A calculation alone gives you the digest to compare manually.
-Stop if the digest differs. Verification is optional and does not block booting.
+On Windows, run this in PowerShell and compare the result with the Windows entry in `sha256.txt`.
 
-On Linux, use the same file before you reboot. No administrator privileges are needed.
-
-```sh
-./fentoyctl verify "/media/USB/rescue.iso"
-./fentoyctl --json verify "/media/USB/rescue.iso" "$EXPECTED_SHA256"
+```powershell
+(Get-FileHash .\fentoy-1.1.21-windows.zip -Algorithm SHA256).Hash
 ```
 
-The command exits with 0 for a match, 1 for a mismatch and 2 for an invalid reference or a read error.
-Use a trusted source for the digest. A checksum stored alongside an image can also be modified.
+On Linux, run this in the download directory and confirm the archive is listed as **OK**.
 
-## What's new compared to classic upstream multiboot tools
+```sh
+sha256sum --ignore-missing -c sha256.txt
+```
 
-* **Green UI** — modern emerald theme for the WebUI, Plugson configurator and the GRUB boot menu.
-* **`fentoyctl`** — one unified CLI for the most common tasks: `fentoyctl help`.
-  * `fentoyctl install / force-install / update / info / devices` for day-to-day disk work.
-  * `--dry-run` prints the underlying command without touching any disk.
-  * `--json` gives machine-readable output (`devices --json`, `info --json`, `doctor --json`,
-    `version --json`, `about --json`, `self-update --json`).
-  * Configuration files and profiles: `fentoyctl config init`, `config show`,
-    `config profiles`, `--profile <name>` (defaults in `~/.config/fentoy/profiles/<name>.conf`).
-  * Diagnostics: `fentoyctl doctor` (environment, package files, tools) and
-    `fentoyctl diag` (full diagnostic report that can be attached to bug reports).
-  * Self-update: `fentoyctl self-update --check` / `fentoyctl self-update` downloads the latest
-    release from GitHub and updates the package in place.
-  * Secure Boot helper: `fentoyctl secureboot keygen | sign | verify | enroll | status`
-    (same as `INSTALL/FentoySecureBoot.sh`).
-* **Secure Boot** — `INSTALL/FentoySecureBoot.sh` and [SecureBoot.md](SecureBoot.md) explain how to
-  create your own keys, sign all Fentoy EFI files with them and enroll the keys into firmware.
-* **Boot theme** — bundled fentoy GRUB theme with clean layout and readable menus.
-* **About page** in Plugson with version and build information.
+## Manage images offline
 
-## Compatibility
+Open **FentoyLibrary.html** in a desktop browser. Keep the `library` folder next to it. Files stay on your computer, and you can use the library without administrator rights.
 
-The 1.1.21 changes target x64 UEFI and legacy BIOS. Other EFI loaders are carried forward.
-Individual images may need hardware that USB boot cannot emulate. In the BIOS USB test,
-TempleOS reached its kernel and stopped during ATAPI CD detection. A virtual IDE CD reached setup.
+- **Open folder** includes subfolders. You can also drop images and their matching `.sha256` files into the window. Adding a file with the same path replaces its earlier entry.
+- **Check all** processes images one at a time in 4 MiB chunks. You can stop the queue and keep completed results. **Duplicates** finds files with identical SHA-256 digests.
+- **Verified** means the digest matches your reference. **Calculated** means no reference was supplied. Use a digest from a trusted source. **Save .sha256** creates a reference for future checks.
 
-## Features
+## Boot menu shortcuts
 
-* 100% open source
-* Simple to use, fast (limited only by the speed of copying the ISO file)
-* Can be installed on USB / Local Disk / SSD / NVMe / SD Card
-* Directly boot from ISO/WIM/IMG/VHD(x)/EFI files, no extraction needed
-* MBR and GPT partition style supported
-* x86 Legacy BIOS, IA32 UEFI, x86_64 UEFI, ARM64 UEFI, MIPS64EL UEFI supported
-* IA32/x86_64 UEFI supported (EFI binaries are unsigned; disable Secure Boot or sign them yourself —
-  see [SecureBoot.md](SecureBoot.md))
-* Linux Persistence, Windows/Linux auto installation supported
-* FAT32/exFAT/NTFS/UDF/XFS/Btrfs/Ext2(3)(4) supported for the main partition
-* ISO files larger than 4 GB supported, menu alias, tip messages, password protection
-* Plugin framework and GUI plugin configurator (Plugson)
-* Highly customizable theme and menu, USB write-protected support
-* Data is non-destructive during version upgrades — no need to update Fentoy when a distro is released
+| Key | Action |
+| --- | --- |
+| **/** | Search titles and aliases in the current menu. ASCII matching ignores case. |
+| **↑** or **↓** | Move through results. |
+| **Page Up** or **Page Down** | Move five matches at a time. |
+| **Home** or **End** | Jump to the first or last match. |
+| **Enter** | Highlight the search result. Press again to open the entry. |
+| **Esc** | Cancel search and keep your previous selection. |
+| **M** | Open the checksum menu for the selected image. |
+| **F7** | Switch between the graphical and text menus. |
 
-## Installation
+For `rescue.iso`, place a trusted digest in `rescue.iso.sha256` in the same folder. Select **Calculate and check sha256sum**. If the digest differs, stop and check the download. Verification is optional and does not block booting.
 
-* **Windows**: extract the zip and run `Fentoy2Disk.exe` (or `altexe\Fentoy2Disk_X64.exe`,
-  `altexe\Fentoy2Disk_ARM.exe`, `altexe\Fentoy2Disk_ARM64.exe`) as administrator.
-* **Linux**: extract the tarball, run `sudo ./fentoyctl doctor` first to check dependencies, then
-  `sudo ./fentoyctl install /dev/sdX` (or `sudo sh Fentoy2Disk.sh -i /dev/sdX`). A native Linux
-  desktop GUI is not shipped in the tarball; for a browser-based installer run `sudo ./FentoyWeb.sh`
-  (or `sudo ./fentoyctl webui`) and open the green web UI at `http://127.0.0.1:24680`.
-* **LiveCD**: boot `fentoy-*-livecd.iso` from a USB drive or VM. It starts the GTK3 Fentoy installer
-  in kiosk mode with the green boot theme.
+## Linux tools
 
-## Verifying downloads
+Run `./fentoyctl help` in the extracted folder for all options. These checks do not install anything.
 
-Download `sha256.txt` from the [1.1.21 release](https://github.com/billiesquad/fentoy/releases/tag/1.1.21)
-into the same directory as your archive. The two packages share the same boot images.
-This release has SHA-256 checksums and no Sigstore bundles.
+```sh
+./fentoyctl devices
+./fentoyctl doctor
+./fentoyctl verify "/media/USB/rescue.iso"
+./fentoyctl self-update --check
+```
 
-On Linux, run `sha256sum --ignore-missing -c sha256.txt`. On Windows, compare
-`(Get-FileHash .\fentoy-1.1.21-windows.zip -Algorithm SHA256).Hash` with the Windows entry.
+For scripts, use `./fentoyctl --json verify "/media/USB/rescue.iso" "$EXPECTED_SHA256"`. Exit codes are 0 for a match, 1 for a mismatch and 2 for an invalid reference or a read error.
 
-The [standalone LiveCD](https://github.com/billiesquad/fentoy/releases/download/v1.1.19/fentoy-1.1.19-livecd.iso)
-still contains the 1.1.19 installer. Use the new Windows or Linux download for updates to 1.1.21.
+<details>
+<summary>Installation, configuration and diagnostics</summary>
 
-## Continuous integration
+- Preview an installation with `sudo ./fentoyctl --dry-run install /dev/sdX`. Replace the placeholder with the whole USB device. Use `update` for an existing Fentoy drive.
+- Use `./fentoyctl config init`, `config show` and `config profiles` to manage defaults. Select a saved profile with `--profile <name>`.
+- Run `./fentoyctl diag` to collect diagnostics. Review the report for personal information before sharing it.
+- Run `./fentoyctl self-update` to update the extracted Linux package. Updating the USB itself is a separate step.
+- Use `./fentoyctl plugson` to configure plugins. See the [plugin examples](INSTALL/plugin/).
 
-Every push and pull request runs `.github/workflows/ci.yml`:
+</details>
 
-1. **Source scan** — `scripts/scan_tree.py` checks every tracked text source file for leftover
-   upstream product strings (GPL headers, upstream toolchain URLs and the internal magic/GUID
-   constants are allowed).
-2. **Windows** — `Fentoy2Disk`, `FentoyPlugson` and `FentoyVlnk` are compiled from source with
-   MinGW-w64 GCC (x86/x64) and llvm-mingw (ARM/ARM64) via `scripts/windows/build_*.sh`; the
-   embedded manifests (`requireAdministrator` + Common-Controls v6) are verified and the binaries
-   are scanned.
-3. **Linux + LiveCD** — the full build runs in a CentOS 7 container (vault repositories, driven by
-   `docker run --privileged` because current GitHub JS actions do not run on CentOS 7). Every built
-   artifact is then completely unpacked (tarball, zip, ISO, cpio initrd, squashfs modules, EFI
-   image, xz members) and scanned with zero tolerance (`scripts/scan_artifacts.sh`), and
-   `sha256.txt` is generated.
-4. **Release** — on `v*` tags only, every asset is signed keylessly with Sigstore cosign and
-   published with `gh release`.
+## Compatibility and testing
 
-Reproducing the Windows build locally:
+- **Firmware.** The new search and checksum changes target x64 UEFI and legacy BIOS. Both reached the graphical LiveCD installer in QEMU. Other EFI loaders are carried forward. The Windows builds and dialog layout were checked without running a physical installation.
+- **Storage.** Fentoy supports MBR and GPT. The Linux VM tests covered a fresh GPT installation, cancellation and an MBR upgrade from 1.1.20. The data partition hash stayed the same during that upgrade.
+- **Known limits.** Secure Boot and TempleOS over USB remain unsupported in this release. The Raye Linux recommendation is separate from the [release test results](https://github.com/billiesquad/fentoy/releases/tag/1.1.21).
+- **LiveCD.** The [standalone LiveCD](https://github.com/billiesquad/fentoy/releases/download/v1.1.19/fentoy-1.1.19-livecd.iso) still contains installer 1.1.19. Use the Windows or Linux package above for 1.1.21.
+
+## Build and contribute
+
+[Build from source](DOC/BuildFentoyFromSource.txt) · [Package notes](INSTALL/README) · [Secure Boot notes](SecureBoot.md) · [CI runs](https://github.com/billiesquad/fentoy/actions/workflows/ci.yml) · [Report an issue](https://github.com/billiesquad/fentoy/issues/new)
+
+<details>
+<summary>Windows builds and source checks</summary>
 
 ```sh
 bash scripts/windows/build_fentoy2disk.sh all
@@ -141,20 +112,10 @@ bash scripts/windows/build_vlnk.sh x64
 python3 scripts/scan_tree.py --git-tracked --text-only
 ```
 
-## Documentation
+The [CI workflow](.github/workflows/ci.yml) scans tracked source files, builds Windows executables and checks their manifests. It also builds Linux and LiveCD packages in a CentOS 7 container and scans the unpacked artifacts. The signing job runs on `v*` tags. Release 1.1.21 provides SHA-256 checksums without Sigstore bundles.
 
-See the `DOC/` directory in this repository:
-
-* `DOC/BuildFentoyFromSource.txt` — build instructions
-* `SecureBoot.md` — Secure Boot signing and key enrollment
-* `INSTALL/README` — usage notes for the Linux/Windows packages
-* `INSTALL/plugin/` — plugin documentation
-
-## Compile Instructions
-
-Please refer to [DOC/BuildFentoyFromSource.txt](DOC/BuildFentoyFromSource.txt).
+</details>
 
 ## License
 
-GPLv3 — see [COPYING](COPYING). Fentoy is based on Ventoy by longpanda. Original copyright
-notices are preserved in the source files.
+Fentoy is based on Ventoy by longpanda. Distributed under the [GNU GPL v3](COPYING). Original copyright notices are preserved in the source files.
