@@ -1,3 +1,4 @@
+fentoy_left_top_color: "@85%@89%@#c9ffe3@"
 # fentoy boot theme (green rebrand of the GRUB2 theme)
 desktop-image: "background.png"
 title-text: " "
@@ -9,18 +10,18 @@ terminal-box: "terminal_box_*.png"
 terminal-font: "Unicode Regular 14"
 
 + boot_menu {
-  left =   5%
-  width = 45%
+  left = 5%
+  width = 52%
   top = 31%
-  height = 55%
+  height = 54%
 
   menu_pixmap_style = "menu_*.png"
 
   item_color = "#ecfdf5"
-  item_height = 36
+  item_height = 28
 
-  item_spacing = 3
-  item_padding = 4
+  item_spacing = 10
+  item_padding = 7
 
   selected_item_color = "#03140c"
   selected_item_pixmap_style = "select_*.png"
@@ -47,46 +48,46 @@ terminal-font: "Unicode Regular 14"
 }
 
 + hbox{
-    left = 28%
-    top = 95%
-    width = 10%
+    left = 5%
+    top = 94%
+    width = 92%
     height = 25
     + label {text = "@FENTOY_HOTKEY_TIP@" color = "#86efac" align = "left"}
 }
 
 
 + hbox{
-    left = 30%
-    top = 95%-25
+    left = 5%
+    top = 89%
     width = 10%
     height = 25
-    + label {text = "@FENTOY_MEM_DISK@" color = "#fbbf24" align = "left"}
+    + label {text = "@FENTOY_MEM_DISK@" color = "#c9ffe3" align = "left"}
 }
 
 
 + hbox{
-    left = 30%
-    top = 95%-50
+    left = 5%
+    top = 85%
     width = 10%
     height = 25
-    + label {text = "@FENTOY_ISO_RAW@" color = "#fbbf24" align = "left"}
+    + label {text = "@FENTOY_ISO_RAW@" color = "#c9ffe3" align = "left"}
 }
 
 
 + hbox{
-    left = 30%+200
-    top = 95%-50
+    left = 65%
+    top = 85%
     width = 10%
     height = 25
-    + label {text = "@FENTOY_GRUB2_MODE@" color = "#fbbf24" align = "left"}
+    + label {text = "@FENTOY_GRUB2_MODE@" color = "#c9ffe3" align = "left"}
 }
 
 + hbox{
-    left = 30%+200
-    top = 95%-25
+    left = 65%
+    top = 89%
     width = 10%
     height = 25
-    + label {text = "@FENTOY_WIMBOOT_MODE@" color = "#fbbf24" align = "left"}
+    + label {text = "@FENTOY_WIMBOOT_MODE@" color = "#c9ffe3" align = "left"}
 }
 
 + hbox{
@@ -94,5 +95,5 @@ terminal-font: "Unicode Regular 14"
     top = 55
     width = 10%
     height = 25
-    + label {text = "@FENTOY_ISO_UEFI_DRV@" color = "#fbbf24" align = "left"}
+    + label {text = "@FENTOY_ISO_UEFI_DRV@" color = "#c9ffe3" align = "left"}
 }

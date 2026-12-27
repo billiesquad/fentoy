@@ -409,19 +409,19 @@ def slice_pixmap(template, c):
 
 def save_theme_slices(out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    pin = (250, 204, 21, 225)
+    pin = (116, 224, 164, 170)
 
     # menu panel: dark green glass, hairline border
-    C = 30
-    panel = rounded_rect_rgba(3 * C, 3 * C, 22, (5, 24, 16, 208), outline=pin, outline_w=2)
+    C = 17
+    panel = rounded_rect_rgba(3 * C, 3 * C, 14, (4, 25, 18, 232), outline=pin, outline_w=2)
     for k, im in slice_pixmap(panel, C).items():
         im.save(os.path.join(out_dir, f"menu_{k}.png"))
 
     # selected item highlight: bright green rounded pill
-    Cs = 36
-    sel = vgrad_image((3 * Cs, 3 * Cs), [(0.0, (190, 242, 100)), (0.45, (74, 222, 128)), (1.0, (34, 197, 94))]).convert("RGBA")
+    Cs = 6
+    sel = vgrad_image((3 * Cs, 3 * Cs), [(0.0, (151, 247, 185)), (1.0, (103, 226, 154))]).convert("RGBA")
     mask = Image.new("L", (3 * Cs * 3, 3 * Cs * 3), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, 3 * Cs * 3 - 1, 3 * Cs * 3 - 1), radius=12 * 3, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, 3 * Cs * 3 - 1, 3 * Cs * 3 - 1), radius=6 * 3, fill=255)
     sel.putalpha(mask.resize((3 * Cs, 3 * Cs), Image.LANCZOS).point(lambda v: int(v * 0.97)))
     for k, im in slice_pixmap(sel, Cs).items():
         im.save(os.path.join(out_dir, f"select_{k}.png"))
@@ -439,7 +439,8 @@ def save_theme_slices(out_dir):
         im.save(os.path.join(out_dir, f"terminal_box_{k}.png"))
 
 
-THEME_TXT = '''# fentoy boot theme (green rebrand of the GRUB2 theme)
+THEME_TXT = '''fentoy_left_top_color: "@85%@89%@#c9ffe3@"
+# fentoy boot theme (green rebrand of the GRUB2 theme)
 desktop-image: "background.png"
 title-text: " "
 title-color: "#86efac"
@@ -450,18 +451,18 @@ terminal-box: "terminal_box_*.png"
 terminal-font: "Unicode Regular 14"
 
 + boot_menu {
-  left =   5%
-  width = 45%
+  left = 5%
+  width = 52%
   top = 31%
-  height = 55%
+  height = 54%
 
   menu_pixmap_style = "menu_*.png"
 
   item_color = "#ecfdf5"
-  item_height = 36
+  item_height = 28
 
-  item_spacing = 3
-  item_padding = 4
+  item_spacing = 10
+  item_padding = 7
 
   selected_item_color = "#03140c"
   selected_item_pixmap_style = "select_*.png"
@@ -488,46 +489,46 @@ terminal-font: "Unicode Regular 14"
 }
 
 + hbox{
-    left = 28%
-    top = 95%
-    width = 10%
+    left = 5%
+    top = 94%
+    width = 92%
     height = 25
     + label {text = "@FENTOY_HOTKEY_TIP@" color = "#86efac" align = "left"}
 }
 
 
 + hbox{
-    left = 30%
-    top = 95%-25
+    left = 5%
+    top = 89%
     width = 10%
     height = 25
-    + label {text = "@FENTOY_MEM_DISK@" color = "#fbbf24" align = "left"}
+    + label {text = "@FENTOY_MEM_DISK@" color = "#c9ffe3" align = "left"}
 }
 
 
 + hbox{
-    left = 30%
-    top = 95%-50
+    left = 5%
+    top = 85%
     width = 10%
     height = 25
-    + label {text = "@FENTOY_ISO_RAW@" color = "#fbbf24" align = "left"}
+    + label {text = "@FENTOY_ISO_RAW@" color = "#c9ffe3" align = "left"}
 }
 
 
 + hbox{
-    left = 30%+200
-    top = 95%-50
+    left = 65%
+    top = 85%
     width = 10%
     height = 25
-    + label {text = "@FENTOY_GRUB2_MODE@" color = "#fbbf24" align = "left"}
+    + label {text = "@FENTOY_GRUB2_MODE@" color = "#c9ffe3" align = "left"}
 }
 
 + hbox{
-    left = 30%+200
-    top = 95%-25
+    left = 65%
+    top = 89%
     width = 10%
     height = 25
-    + label {text = "@FENTOY_WIMBOOT_MODE@" color = "#fbbf24" align = "left"}
+    + label {text = "@FENTOY_WIMBOOT_MODE@" color = "#c9ffe3" align = "left"}
 }
 
 + hbox{
@@ -535,7 +536,7 @@ terminal-font: "Unicode Regular 14"
     top = 55
     width = 10%
     height = 25
-    + label {text = "@FENTOY_ISO_UEFI_DRV@" color = "#fbbf24" align = "left"}
+    + label {text = "@FENTOY_ISO_UEFI_DRV@" color = "#c9ffe3" align = "left"}
 }
 '''
 
