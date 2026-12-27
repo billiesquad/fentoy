@@ -1,11 +1,11 @@
-﻿<h1 align="center">fentoy</h1>
+<h1 align="center">fentoy</h1>
 
 <p align="center">
-  <b>fentoy</b> â€” a modern, green-themed multiboot USB solution.<br/>
+  <b>fentoy</b> — a modern, green-themed multiboot USB solution.<br/>
 </p>
 
 Fentoy is an open source tool to create a bootable USB drive for ISO/WIM/IMG/VHD(x)/EFI files.
-With Fentoy you don't need to format the disk over and over â€” just copy the image files to the USB
+With Fentoy you don't need to format the disk over and over — just copy the image files to the USB
 drive and boot them. You can copy many image files at a time and Fentoy gives you a boot menu to
 select them. You can also browse ISO/WIM/IMG/VHD(x)/EFI files on local disks and boot them.
 
@@ -14,19 +14,19 @@ Both MBR and GPT partition styles are supported in the same way.
 
 ## What's new compared to classic upstream multiboot tools
 
-* **Green UI** â€” modern emerald theme for the WebUI, Plugson configurator and the GRUB boot menu.
-* **`fentoyctl`** â€” one unified CLI for the most common tasks (`fentoyctl doctor`, `fentoyctl help`).
-* **`fentoyctl doctor`** â€” checks dependencies, device state, mount points and theme files before
+* **Green UI** — modern emerald theme for the WebUI, Plugson configurator and the GRUB boot menu.
+* **`fentoyctl`** — one unified CLI for the most common tasks (`fentoyctl doctor`, `fentoyctl help`).
+* **`fentoyctl doctor`** — checks dependencies, device state, mount points and theme files before
   you install or upgrade.
-* **Boot theme** â€” bundled fentoy GRUB theme with clean layout and readable menus.
+* **Boot theme** — bundled fentoy GRUB theme with clean layout and readable menus.
 * **About page** in Plugson with version and build information.
 
 ## Tested OS
 
-**Windows**: Windows 7/8/8.1/10/11, Windows Server 2012â€“2025
-**Linux**: Debian, Ubuntu, CentOS, RHEL, Fedora, Rocky Linux, AlmaLinux, openSUSE, MX Linux, â€¦
-**Unix**: FreeBSD, pfSense, OPNsense, TrueNAS, GhostBSD, â€¦
-**ChromeOS**: ChromeOS Flex, FydeOS, CloudReady, â€¦
+**Windows**: Windows 7/8/8.1/10/11, Windows Server 2012–2025  
+**Linux**: Debian, Ubuntu, CentOS, RHEL, Fedora, Rocky Linux, AlmaLinux, openSUSE, MX Linux, …  
+**Unix**: FreeBSD, pfSense, OPNsense, TrueNAS, GhostBSD, …  
+**ChromeOS**: ChromeOS Flex, FydeOS, CloudReady, …  
 
 ## Features
 
@@ -42,7 +42,7 @@ Both MBR and GPT partition styles are supported in the same way.
 * ISO files larger than 4 GB supported, menu alias, tip messages, password protection
 * Plugin framework and GUI plugin configurator (Plugson)
 * Highly customizable theme and menu, USB write-protected support
-* Data is non-destructive during version upgrades â€” no need to update Fentoy when a distro is released
+* Data is non-destructive during version upgrades — no need to update Fentoy when a distro is released
 
 ## Installation
 
@@ -64,9 +64,9 @@ macOS is not supported.
 
 See the `DOC/` directory in this repository:
 
-* `DOC/BuildFentoyFromSource.txt` â€” build instructions
-* `INSTALL/README` â€” usage notes for the Linux/Windows packages
-* `INSTALL/plugin/` â€” plugin documentation
+* `DOC/BuildFentoyFromSource.txt` — build instructions
+* `INSTALL/README` — usage notes for the Linux/Windows packages
+* `INSTALL/plugin/` — plugin documentation
 
 ## Compile Instructions
 
@@ -74,5 +74,5 @@ Please refer to [DOC/BuildFentoyFromSource.txt](DOC/BuildFentoyFromSource.txt).
 
 ## License
 
-GPLv3 â€” see [COPYING](COPYING). Fentoy is based on open source software; original copyright
+GPLv3 — see [COPYING](COPYING). Fentoy is based on open source software; original copyright
 notices are preserved in the source files.
