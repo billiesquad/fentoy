@@ -441,6 +441,7 @@ static void menu_set_chosen_tip(grub_menu_t menu, int entry)
         grub_env_set("theme", g_fentoy_theme_path);
     }
 
+    g_fentoy_cur_img_path = NULL;
     g_fentoy_tip_msg1 = g_fentoy_tip_msg2 = NULL;
     if (e && e->id && grub_strncmp(e->id, "VID_", 4) == 0)
     {
@@ -685,6 +686,75 @@ print_countdown (struct grub_term_coordinate *pos, int n)
 }
 
 #define GRUB_MENU_PAGE_SIZE 10
+
+/* Match displayed titles so aliases and directory entries are searchable too.
+   Traverse the linked list once per edit, retaining only the active match. */
+static int
+fentoy_find_title (grub_menu_t menu, const char *query, int ordinal, int *count)
+{
+  grub_menu_entry_t entry;
+  grub_size_t len = grub_strlen (query);
+  int index = 0, selected = -1;
+
+  *count = 0;
+  for (entry = menu->entry_list; entry; entry = entry->next, ++index)
+    {
+      const char *p;
+      for (p = entry->title; p && *p; ++p)
+        if (grub_strncasecmp (p, query, len) == 0)
+          {
+            if (*count == ordinal)
+              selected = index;
+            ++*count;
+            break;
+          }
+    }
+  return selected;
+}
+
+static int
+fentoy_search_prompt (grub_menu_t menu, int original)
+{
+  char query[64] = { 0 };
+  grub_size_t used = 0;
+  int key, count, selected, ordinal = 0;
+
+  for (;;)
+    {
+      selected = fentoy_find_title (menu, query, ordinal, &count);
+      grub_cls ();
+      grub_printf ("Find in this menu\n\n  / %s_\n\n", query);
+      if (selected >= 0)
+        grub_printf ("  %d of %d   %s\n", ordinal + 1, count,
+                     grub_menu_get_entry (menu, selected)->title);
+      else
+        grub_printf ("  No matching title. Use Backspace to edit.\n");
+      grub_printf ("\n  Up/Down  Browse    Enter  Highlight    Esc  Cancel\n");
+      grub_refresh ();
+      key = grub_getkey ();
+      if (key == GRUB_TERM_ESC)
+        return original;
+      if (key == '\r' || key == '\n')
+        {
+          if (selected >= 0)
+            return selected;
+        }
+      else if (count && key == GRUB_TERM_KEY_DOWN)
+        ordinal = (ordinal + 1) % count;
+      else if (count && key == GRUB_TERM_KEY_UP)
+        ordinal = ordinal ? ordinal - 1 : count - 1;
+      else if ((key == '\b' || key == 127) && used)
+        {
+          query[--used] = 0;
+          ordinal = 0;
+        }
+      else if (key >= 32 && key <= 126 && used < sizeof (query) - 1)
+        {
+          query[used++] = key;
+          ordinal = 0;
+        }
+    }
+}
 
 /* Show the menu and handle menu entry selection.  Returns the menu entry
    index that should be executed or -1 if no entry should be executed (e.g.,
@@ -1035,6 +1105,10 @@ run_menu (grub_menu_t menu, int nested, int *auto_boot)
             FENTOY_COMM_HOTKEY("FENTOY_LANG_CMD");
             break;
         }
+        case '/':
+            menu_fini ();
+            current_entry = fentoy_search_prompt (menu, current_entry);
+            goto refresh;
         case (GRUB_TERM_CTRL | 'm'):
         case 'm':
         {

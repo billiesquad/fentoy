@@ -227,6 +227,8 @@ grub_cmd_hashsum (struct grub_extcmd_context *ctxt,
   int len = 0;
   char hashsum[256];
 
+  grub_env_unset ("FENTOY_LAST_CHECK_SUM");
+
   for (i = 0; i < ARRAY_SIZE (aliases); i++)
     if (grub_strcmp (ctxt->extcmd->cmd->name, aliases[i].name) == 0)
       hashname = aliases[i].hashname;
@@ -261,6 +263,7 @@ grub_cmd_hashsum (struct grub_extcmd_context *ctxt,
       grub_err_t err;
       unsigned j;
       int vlnk = 0;
+      len = 0;
       file = grub_file_open (args[i], GRUB_FILE_TYPE_TO_HASH
 			     | (!uncompress ? GRUB_FILE_TYPE_NO_DECOMPRESS
 				: GRUB_FILE_TYPE_NONE));

@@ -6676,8 +6676,10 @@ static grub_err_t fentoy_cmd_cmp_checksum(grub_extcmd_context_t ctxt, int argc, 
 
     (void)ctxt;
 
+    if (argc != 2)
+        return 1;
     index = (int)grub_strtol(args[0], NULL, 10);
-    if (argc != 2 || index < 0 || index >= FENTOY_CHKSUM_NUM)
+    if (index < 0 || index >= FENTOY_CHKSUM_NUM)
     {
         return 1;
     }
@@ -6687,6 +6689,8 @@ static grub_err_t fentoy_cmd_cmp_checksum(grub_extcmd_context_t ctxt, int argc, 
 
     isopart = grub_env_get("fentoy_iso_part");
     calc_value = grub_env_get("FENTOY_LAST_CHECK_SUM");
+    if (!calc_value || grub_strlen(calc_value) != (grub_size_t)g_chksum_retlen[index])
+        return grub_error(GRUB_ERR_READ_ERROR, "Could not read the image checksum");
 
     chktype = fentoy_check_chkfile(isopart, args[1], g_lower_chksum_name[index], &file);
     if (chktype <= 0)
@@ -6699,17 +6703,36 @@ static grub_err_t fentoy_cmd_cmp_checksum(grub_extcmd_context_t ctxt, int argc, 
     {
         grub_snprintf(fchksum, sizeof(fchksum), ".%s", g_lower_chksum_name[index]);
         grub_memset(filebuf, 0, sizeof(filebuf));
-        grub_file_read(file, filebuf, 511);
+        if (grub_file_read(file, filebuf, sizeof(filebuf) - 1) <= 0)
+        {
+            grub_printf("\nCould not read %s. Image not verified.\n", fchksum);
+            goto end;
+        }
 
-        pos = grub_strchr(filebuf, '=');
+        /* Accept digest-only, GNU and BSD checksum lines. An equals sign
+           in a GNU filename is part of the filename, not a separator. */
+        pos = filebuf;
+        if (grub_strncasecmp(pos, uchkname, grub_strlen(uchkname)) == 0)
+        {
+            pos = grub_strchr(filebuf, '=');
+            if (pos)
+                pos++;
+        }
         if (pos)
         {
-            FENTOY_SKIP_SPACE_NEXT(pos, 1);
-            grub_memcpy(readchk, pos, g_chksum_retlen[index]);
+            int digits = 0;
+            while (*pos == ' ' || *pos == '\t')
+                ++pos;
+            while (grub_isxdigit(pos[digits]))
+                ++digits;
+            if (digits == g_chksum_retlen[index] &&
+                (!pos[digits] || grub_isspace(pos[digits])))
+                grub_memcpy(readchk, pos, digits);
         }
-        else
+        if (!readchk[0])
         {
-            grub_memcpy(readchk, filebuf, g_chksum_retlen[index]);
+            grub_printf("\nInvalid %s reference. Image not verified.\n", uchkname);
+            goto end;
         }
     }
     else if (chktype == 3 || chktype == 4)
@@ -6749,7 +6772,7 @@ static grub_err_t fentoy_cmd_cmp_checksum(grub_extcmd_context_t ctxt, int argc, 
     }
     else
     {
-        grub_printf("\n\nCheck %s value with %s file.  [ ERROR ]\n", uchkname, fchksum);
+        grub_printf("\n\n%s mismatch against %s.  [ ERROR ] Do not boot this image.\n", uchkname, fchksum);
         grub_printf("The %s value in %s file is:\n%s\n", uchkname, fchksum, readchk);
     }
 

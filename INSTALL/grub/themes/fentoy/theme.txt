@@ -9,6 +9,14 @@ message-bg-color: "#04120c"
 terminal-box: "terminal_box_*.png"
 terminal-font: "Unicode Regular 14"
 
++ hbox{
+    left = 5%
+    top = 25%
+    width = 70%
+    height = 25
+    + label {text = "/  Find      M  Checksum      F7  Text mode" color = "#c9ffe3" align = "left"}
+}
+
 + boot_menu {
   left = 5%
   width = 52%

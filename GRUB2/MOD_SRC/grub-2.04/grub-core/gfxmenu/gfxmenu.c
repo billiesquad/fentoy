@@ -121,8 +121,18 @@ grub_gfxmenu_try (int entry, grub_menu_t menu, int nested)
   view->menu = menu;
   view->nested = nested;
   view->first_timeout = -1;
+  /* A search refresh reuses the view, including its previous offsets. */
+  grub_free (view->menu_title_offset);
+  view->menu_title_offset = NULL;
   if (menu->size)
-    view->menu_title_offset = grub_zalloc (sizeof (*view->menu_title_offset) * menu->size);
+    {
+      view->menu_title_offset = grub_zalloc (sizeof (*view->menu_title_offset) * menu->size);
+      if (!view->menu_title_offset)
+        {
+          grub_free (instance);
+          return grub_errno;
+        }
+    }
 
   grub_video_set_viewport (0, 0, mode_info.width, mode_info.height);
   if (view->double_repaint)
