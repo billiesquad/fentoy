@@ -36,7 +36,7 @@ Both MBR and GPT partition styles are supported in the same way.
 * Directly boot from ISO/WIM/IMG/VHD(x)/EFI files, no extraction needed
 * MBR and GPT partition style supported
 * x86 Legacy BIOS, IA32 UEFI, x86_64 UEFI, ARM64 UEFI, MIPS64EL UEFI supported
-* IA32/x86_64 UEFI Secure Boot supported
+* IA32/x86_64 UEFI supported (EFI binaries are unsigned; disable Secure Boot or sign them yourself)
 * Linux Persistence, Windows/Linux auto installation supported
 * FAT32/exFAT/NTFS/UDF/XFS/Btrfs/Ext2(3)(4) supported for the main partition
 * ISO files larger than 4 GB supported, menu alias, tip messages, password protection

@@ -253,11 +253,6 @@ cmd_doctor() {
         warn "no removable disk detected"
     fi
 
-    if [ -f ./tool/ENROLL_THIS_KEY_IN_MOKMANAGER.cer ]; then
-        ok "Secure Boot MOK enrollment certificate bundled"
-    else
-        warn "MOK enrollment certificate not found in tool/"
-    fi
     say ""
     if [ "$rc" -eq 0 ]; then
         say "${GREEN}fentoy looks healthy.${OFF}"

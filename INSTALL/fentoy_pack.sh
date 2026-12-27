@@ -185,7 +185,6 @@ cd ../../
 
 cp $OPT ./fentoy   $tmpmnt/
 cp $OPT ./EFI   $tmpmnt/
-cp $OPT ./tool/ENROLL_THIS_KEY_IN_MOKMANAGER.cer $tmpmnt/
 
 
 mkdir -p $tmpmnt/tool
@@ -257,7 +256,6 @@ xz --check=crc32 $tmpdir/boot/core.img
 rm -f ./tool/*/Fentoy2Disk.gtk* ./tool/*/Fentoy2Disk.qt* ./FentoyGUI.*
 
 cp $OPT ./tool $tmpdir/
-rm -f $tmpdir/ENROLL_THIS_KEY_IN_MOKMANAGER.cer
 cp $OPT Fentoy2Disk.sh $tmpdir/
 cp $OPT FentoyWeb.sh $tmpdir/
 cp $OPT FentoyPlugson.sh $tmpdir/
