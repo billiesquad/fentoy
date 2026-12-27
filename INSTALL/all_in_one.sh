@@ -77,7 +77,15 @@ if [ "$1" = "CI" ] && [ "$FENTOY_KEEP_VERSION" != "1" ]; then
     sed "s/FENTOY_VERSION=.*/FENTOY_VERSION=\"$Ver\"/"  -i ./grub/grub.cfg
 fi
 
+if [ -z "$Ver" ]; then
+    Ver=$(grep 'set.*FENTOY_VERSION=' ./grub/grub.cfg | awk -F'"' '{print $2}')
+fi
+
 cilog "packing fentoy-$Ver ..."
-sh fentoy_pack.sh $1 >> $LOG 2>&1 || exit 1
+if ! sh fentoy_pack.sh $1 >> $LOG 2>&1; then
+    cilog "packing failed, last 120 log lines:"
+    tail -n 120 $LOG
+    exit 1
+fi
 
 echo -e '\n============== SUCCESS ==================\n'

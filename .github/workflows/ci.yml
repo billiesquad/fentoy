@@ -151,6 +151,14 @@ jobs:
             -e FENTOY_KEEP_VERSION=1 \
             fentoy-build:centos7 \
             sh -c 'cd /fentoy/INSTALL && sh docker_ci_build.sh'
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-failure
+          path: DOC/build.log
+          if-no-files-found: ignore
+
       - name: Collect artifacts
         run: |
           set -euo pipefail
