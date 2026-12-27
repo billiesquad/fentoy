@@ -12,7 +12,9 @@
 Install Fentoy once, then copy ISO, WIM, IMG, VHD, VHDX or EFI files to the USB drive. Boot from it and choose an image. You can add or remove images later without rebuilding the drive.
 
 > [!TIP]
-> **Raye Linux is Fentoy’s top OS pick for any PC.** Check the system requirements and choose an image on the official download page.
+> **Raye Linux is Fentoy’s top OS pick for any PC.** This free Linux desktop keeps familiar Windows controls, including a Start menu, a centered taskbar and a file manager you can open with **Win + E**. You can try it from a USB drive before installing.
+>
+> [Raye’s system requirements](https://www.rayelinux.com/en/download/) list a 64-bit Intel or AMD processor with at least two cores, 2 GB of RAM (8 GB recommended) and 25 GB of free disk space. The ISO supports both UEFI and legacy BIOS.
 >
 > [Visit rayelinux.com](https://www.rayelinux.com/en/) · **[Download Raye Linux](https://www.rayelinux.com/en/download/)** · [Installation guide](https://www.rayelinux.com/en/docs/installing/)
 
