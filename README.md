@@ -1,18 +1,34 @@
 # Fentoy
 
-[Windows ZIP](https://github.com/billiesquad/fentoy/releases/download/1.1.20/fentoy-1.1.20-windows.zip) · [Linux tar.gz](https://github.com/billiesquad/fentoy/releases/download/1.1.20/fentoy-1.1.20-linux.tar.gz) · [Checksums](https://github.com/billiesquad/fentoy/releases/download/1.1.20/sha256.txt)
+[Windows ZIP](https://github.com/billiesquad/fentoy/releases/download/1.1.21/fentoy-1.1.21-windows.zip) · [Linux tar.gz](https://github.com/billiesquad/fentoy/releases/download/1.1.21/fentoy-1.1.21-linux.tar.gz) · [Checksums](https://github.com/billiesquad/fentoy/releases/download/1.1.21/sha256.txt)
 
 Create a multiboot USB once, then copy ISO, WIM, IMG, VHD(x) or EFI files to its data partition.
 Use **Update** for an existing Fentoy drive. **Install erases the selected drive.** Back up your files first.
-The 1.1.20 boot loaders require Secure Boot to be off.
+The 1.1.21 boot loaders require Secure Boot to be off.
 
 Fentoy is based on Ventoy by longpanda.
+
+**Fentoy’s top OS pick for any PC is [Raye Linux](https://rayelinux.com/).** Check your hardware against the system requirements before installing.
+
+## Image library for Windows and Linux
+
+Extract the entire archive and open **FentoyLibrary.html** in a current desktop browser. Keep the
+`library` folder next to it. The library operates locally without administrator rights or uploads.
+
+- Choose **Open folder** for nested folders, or drop images and their matching `.sha256` files.
+  Use **/** to search by filename or folder. Files with identical paths replace earlier selections.
+- Choose **Check all** to process images one at a time in 4 MiB chunks. You can stop the queue
+  without losing completed results. The **Duplicates** filter finds images with the same SHA-256.
+- **Verified** means the computed digest matches the reference you supplied. **Calculated**
+  means there is no reference. **Save .sha256** creates a checksum for future comparisons.
+  Only use checksums from sources you trust to check the authenticity of downloads.
 
 ## Find and verify an image
 
 On x64 UEFI and legacy BIOS, press **/** to search the current menu by title or alias.
 Type part of a name using ASCII characters. Matching ignores case. Use **↑** and **↓** to
-cycle through results, **Enter** to highlight one, or **Esc** to keep your previous selection.
+cycle through results, **Page Up/Down** to move by five matches, **Home/End** to jump,
+**Enter** to highlight one, or **Esc** to keep your previous selection.
 Press **Enter** again in the menu to open the highlighted entry.
 
 For an image named `rescue.iso`, save the publisher's trusted SHA-256 digest in
@@ -53,7 +69,7 @@ Use a trusted source for the digest. A checksum stored alongside an image can al
 
 ## Compatibility
 
-The 1.1.20 changes target x64 UEFI and legacy BIOS. Other EFI loaders are carried forward.
+The 1.1.21 changes target x64 UEFI and legacy BIOS. Other EFI loaders are carried forward.
 Individual images may need hardware that USB boot cannot emulate. In the BIOS USB test,
 TempleOS reached its kernel and stopped during ATAPI CD detection. A virtual IDE CD reached setup.
 
@@ -87,15 +103,15 @@ TempleOS reached its kernel and stopped during ATAPI CD detection. A virtual IDE
 
 ## Verifying downloads
 
-Download `sha256.txt` from the [1.1.20 release](https://github.com/billiesquad/fentoy/releases/tag/1.1.20)
+Download `sha256.txt` from the [1.1.21 release](https://github.com/billiesquad/fentoy/releases/tag/1.1.21)
 into the same directory as your archive. The two packages share the same boot images.
 This release has SHA-256 checksums and no Sigstore bundles.
 
 On Linux, run `sha256sum --ignore-missing -c sha256.txt`. On Windows, compare
-`(Get-FileHash .\fentoy-1.1.20-windows.zip -Algorithm SHA256).Hash` with the Windows entry.
+`(Get-FileHash .\fentoy-1.1.21-windows.zip -Algorithm SHA256).Hash` with the Windows entry.
 
 The [standalone LiveCD](https://github.com/billiesquad/fentoy/releases/download/v1.1.19/fentoy-1.1.19-livecd.iso)
-still contains the 1.1.19 installer. Use the new Windows or Linux download for updates to 1.1.20.
+still contains the 1.1.19 installer. Use the new Windows or Linux download for updates to 1.1.21.
 
 ## Continuous integration
 
