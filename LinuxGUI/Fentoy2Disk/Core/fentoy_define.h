@@ -147,15 +147,6 @@ typedef struct fentoy_disk
     disk_fentoy_data fentoydata;
 }fentoy_disk;
 
-#pragma pack(1)
-typedef struct fentoy_guid
-{
-    uint32_t   data1;
-    uint16_t   data2;
-    uint16_t   data3;
-    uint8_t    data4[8];
-}fentoy_guid;
-#pragma pack()
 
 #ifndef O_BINARY
 #define O_BINARY 0

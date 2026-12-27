@@ -125,15 +125,6 @@ typedef struct FENTOY_GPT_INFO
 #define MBR_PART_STYLE  0
 #define GPT_PART_STYLE  1
 
-#pragma pack(1)
-typedef struct fentoy_guid
-{
-    uint32_t   data1;
-    uint16_t   data2;
-    uint16_t   data3;
-    uint8_t    data4[8];
-}fentoy_guid;
-#pragma pack()
 
 #ifndef O_BINARY
 #define O_BINARY 0
