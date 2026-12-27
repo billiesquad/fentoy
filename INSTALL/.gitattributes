@@ -1,0 +1,6 @@
+# These entry points are also packaged from Windows checkouts.
+fentoyctl text eol=lf
+Fentoy2Disk.sh text eol=lf
+fentoy_pack.sh text eol=lf
+tool/FentoyWorker.sh text eol=lf
+tool/fentoy_lib.sh text eol=lf

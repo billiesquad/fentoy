@@ -273,6 +273,13 @@ cp $OPT FentoyVlnk.sh $tmpdir/
 cp $OPT FentoySecureBoot.sh $tmpdir/
 cp $OPT fentoyctl $tmpdir/
 
+# Keep the offline browser tool in both the Linux and Windows archives.
+cp $OPT FentoyLibrary.html $tmpdir/
+mkdir -p $tmpdir/library
+cp $OPT library/*.js library/*.css $tmpdir/library/
+cp $OPT grub/themes/fentoy/background.png $tmpdir/library/fern.png
+cp $OPT grub/themes/fentoy/wordmark.png $tmpdir/library/
+
 
 cp $OPT README $tmpdir/
 cp $OPT plugin $tmpdir/

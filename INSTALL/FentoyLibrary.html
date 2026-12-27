@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Image library · Fentoy</title>
+<link rel="stylesheet" href="library/style.css">
+<script defer src="library/sha256.js"></script>
+<script defer src="library/app.js"></script>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <nav><img src="library/wordmark.png" alt="Fentoy" width="145"><span>Image library</span><button id="help">How to use</button></nav>
+  <div class="hero">
+   <h1>Check your boot images</h1>
+   <p>Find duplicate files and compare SHA-256 checksums.<br> Everything runs locally. Your images stay on your device.</p>
+   <div class="actions">
+    <button id="add" class="primary"><b aria-hidden="true">＋</b> Add images</button>
+    <button id="folder" class="ghost">Open folder</button>
+   </div>
+   <input type="file" id="files" multiple hidden>
+   <input type="file" id="tree" webkitdirectory multiple hidden>
+  </div>
+ </div>
+</header>
+<main class="wrap">
+ <div class="bar"><h2>Library</h2><span id="summary" aria-live="polite">No images yet</span>
+ <button id="clear" hidden>Clear list</button></div>
+ <section id="empty">
+  <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="24" cy="24" r="20"/><circle cx="24" cy="24" r="6"/><path d="M24 9a15 15 0 0 0-15 15M24 39a15 15 0 0 0 15-15"/></svg>
+  <h3>Drop images and .sha256 files here</h3>
+  <p>ISO, IMG, WIM, VHD, VHDX and EFI</p>
+  <p>Use Open folder to include subfolders.</p>
+ </section>
+ <div id="library" hidden>
+  <div class="tools">
+   <input id="query" type="search" placeholder="Search images" aria-label="Search by name or folder">
+   <select id="filter" aria-label="Filter images"><option value="all">All images</option><option value="verified">Verified</option><option value="attention">Needs attention</option><option value="duplicates">Duplicates</option><option value="pending">Unchecked</option></select>
+   <select id="sort" aria-label="Sort images"><option value="name">Name</option><option value="size">Largest first</option></select>
+   <button id="batch" class="solid">Check all</button>
+  </div>
+  <section id="progress" hidden aria-live="polite"><div id="task"></div><progress id="meter" max="100" value="0"></progress><button id="stop">Stop</button></section>
+  <div class="columns"><div class="page">
+    <section class="list" aria-label="Images"><div id="rows"></div></section>
+    <div id="pager" hidden><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div>
+   </div>
+   <aside id="detail" aria-label="Selected image"></aside>
+  </div>
+ </div>
+ <p id="notice" role="status"></p>
+ <footer><span>Fentoy’s top OS pick for any PC <a href="https://rayelinux.com/" rel="noopener noreferrer" target="_blank">rayelinux.com ↗</a></span><span>Read-only · Local files</span></footer>
+</main>
+<dialog id="guide"><button id="close" aria-label="Close">×</button><h2>Checking an image</h2>
+<p>Select a folder or add files from your USB. Fentoy only reads the files you select. Clearing this list or closing the page leaves your files intact.</p>
+<p>Add a publisher’s checksum named like <code>rescue.iso.sha256</code> beside <code>rescue.iso</code>, or paste its 64-digit SHA-256 value. Select <strong>Check all</strong> to process the entire library, including filtered images.</p>
+<p>Only a matching reference shows <strong>Verified</strong>. A calculated hash by itself cannot establish trust. If a digest differs, stop and check the download before booting.</p>
+<p>After calculation, you can save a .sha256 file for future integrity checks. On the Fentoy boot menu, highlight the image and press <strong>M</strong> to check it again.</p></dialog>
+</body></html>
