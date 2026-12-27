@@ -450,7 +450,7 @@ terminal-box: "terminal_box_*.png"
 terminal-font: "Unicode Regular 14"
 
 + boot_menu {
-  left = 4.5%
+  left =   5%
   width = 45%
   top = 31%
   height = 55%
