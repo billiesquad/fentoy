@@ -2652,7 +2652,6 @@ pthread_mutex_unlock(pthread_mutex_t *mutex)
 }
 
 
-#ifndef WIN_PTHREADS_TIME_H
 static int
 mg_clock_gettime(clockid_t clk_id, struct timespec *tp)
 {
@@ -2690,7 +2689,6 @@ mg_clock_gettime(clockid_t clk_id, struct timespec *tp)
 
 	return ok ? 0 : -1;
 }
-#endif
 
 
 static int
