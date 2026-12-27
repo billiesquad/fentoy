@@ -185,6 +185,12 @@ mg_clock_gettime(int clk_id, struct timespec *t)
 }
 #endif
 
+/* Windows and macOS provide their own mg_clock_gettime implementation above;
+ * on other platforms the C library clock_gettime is used directly. */
+#if !defined(_WIN32) && !defined(__MACH__)
+#define mg_clock_gettime clock_gettime
+#endif
+
 
 #include <time.h>
 #include <stdlib.h>
