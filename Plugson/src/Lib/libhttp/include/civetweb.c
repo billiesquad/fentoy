@@ -139,11 +139,11 @@ mg_static_assert(sizeof(void *) >= sizeof(int), "data type size check");
 #include <assert.h>
 
 
-/* clock_gettime is not implemented on OSX */
-int clock_gettime(int clk_id, struct timespec *t);
+/* mg_clock_gettime is not implemented on OSX */
+int mg_clock_gettime(int clk_id, struct timespec *t);
 
 int
-clock_gettime(int clk_id, struct timespec *t)
+mg_clock_gettime(int clk_id, struct timespec *t)
 {
 	memset(t, 0, sizeof(*t));
 	if (clk_id == CLOCK_REALTIME) {
@@ -2654,7 +2654,7 @@ pthread_mutex_unlock(pthread_mutex_t *mutex)
 
 #ifndef WIN_PTHREADS_TIME_H
 static int
-clock_gettime(clockid_t clk_id, struct timespec *tp)
+mg_clock_gettime(clockid_t clk_id, struct timespec *tp)
 {
 	FILETIME ft;
 	ULARGE_INTEGER li;
@@ -2725,7 +2725,7 @@ pthread_cond_timedwait(pthread_cond_t *cv,
 	LeaveCriticalSection(&cv->threadIdSec);
 
 	if (abstime) {
-		clock_gettime(CLOCK_REALTIME, &tsnow);
+		mg_clock_gettime(CLOCK_REALTIME, &tsnow);
 		nsnow = (((int64_t)tsnow.tv_sec) * 1000000000) + tsnow.tv_nsec;
 		nswaitabs =
 		    (((int64_t)abstime->tv_sec) * 1000000000) + abstime->tv_nsec;
@@ -3734,7 +3734,7 @@ get_random(void)
 	struct timespec now;
 
 	memset(&now, 0, sizeof(now));
-	clock_gettime(CLOCK_MONOTONIC, &now);
+	mg_clock_gettime(CLOCK_MONOTONIC, &now);
 
 	if (lfsr == 0) {
 		/* lfsr will be only 0 if has not been initialized,
@@ -3781,7 +3781,7 @@ push(struct mg_context *ctx,
 	if (timeout > 0) {
 		memset(&start, 0, sizeof(start));
 		memset(&now, 0, sizeof(now));
-		clock_gettime(CLOCK_MONOTONIC, &start);
+		mg_clock_gettime(CLOCK_MONOTONIC, &start);
 	}
 
 	if (ctx == NULL) {
@@ -3851,7 +3851,7 @@ push(struct mg_context *ctx,
 		 * ==> Fix the TODOs above first. */
 
 		if (timeout > 0) {
-			clock_gettime(CLOCK_MONOTONIC, &now);
+			mg_clock_gettime(CLOCK_MONOTONIC, &now);
 		}
 
 	} while ((timeout <= 0) || (mg_difftimespec(&now, &start) <= timeout));
@@ -3918,7 +3918,7 @@ pull(FILE *fp, struct mg_connection *conn, char *buf, int len, double timeout)
 	if (timeout > 0) {
 		memset(&start, 0, sizeof(start));
 		memset(&now, 0, sizeof(now));
-		clock_gettime(CLOCK_MONOTONIC, &start);
+		mg_clock_gettime(CLOCK_MONOTONIC, &start);
 	}
 
 	do {
@@ -3999,7 +3999,7 @@ pull(FILE *fp, struct mg_connection *conn, char *buf, int len, double timeout)
 #endif
 		}
 		if (timeout > 0) {
-			clock_gettime(CLOCK_MONOTONIC, &now);
+			mg_clock_gettime(CLOCK_MONOTONIC, &now);
 		}
 	} while ((timeout <= 0) || (mg_difftimespec(&now, &start) <= timeout));
 
@@ -6990,7 +6990,7 @@ read_request(FILE *fp,
 	request_len = get_request_len(buf, *nread);
 
 	/* first time reading from this connection */
-	clock_gettime(CLOCK_MONOTONIC, &last_action_time);
+	mg_clock_gettime(CLOCK_MONOTONIC, &last_action_time);
 
 	while (
 	    (conn->ctx->stop_flag == 0) && (*nread < bufsiz) && (request_len == 0)
@@ -7005,7 +7005,7 @@ read_request(FILE *fp,
 		}
 		request_len = get_request_len(buf, *nread);
 		if (request_timeout > 0.0) {
-			clock_gettime(CLOCK_MONOTONIC, &last_action_time);
+			mg_clock_gettime(CLOCK_MONOTONIC, &last_action_time);
 		}
 	}
 
@@ -11158,7 +11158,7 @@ set_ssl_option(struct mg_context *ctx)
 	/* Use some UID as session context ID. */
 	md5_init(&md5state);
 	md5_append(&md5state, (const md5_byte_t *)&now_rt, sizeof(now_rt));
-	clock_gettime(CLOCK_MONOTONIC, &now_mt);
+	mg_clock_gettime(CLOCK_MONOTONIC, &now_mt);
 	md5_append(&md5state, (const md5_byte_t *)&now_mt, sizeof(now_mt));
 	md5_append(&md5state,
 	           (const md5_byte_t *)ctx->config[LISTENING_PORTS],
@@ -11831,7 +11831,7 @@ getreq(struct mg_connection *conn, char *ebuf, size_t ebuf_len, int *err)
 	}
 	/* Set the time the request was received. This value should be used for
 	 * timeouts. */
-	clock_gettime(CLOCK_MONOTONIC, &(conn->req_time));
+	mg_clock_gettime(CLOCK_MONOTONIC, &(conn->req_time));
 
 	conn->request_len =
 	    read_request(NULL, conn, conn->buf, conn->buf_size, &conn->data_len);
