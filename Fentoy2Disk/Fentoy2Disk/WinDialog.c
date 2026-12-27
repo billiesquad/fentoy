@@ -1243,6 +1243,47 @@ static DWORD WINAPI PartResizeThread(void* Param)
     return 0;
 }
 
+static BOOL ConfirmErase(void)
+{
+    WCHAR target[512], prompt[2048], current[512];
+    int index, step, number;
+    PHY_DRIVE_INFO *drive;
+    ULONGLONG bytes;
+    CHAR serial[sizeof(drive->SerialNumber)];
+
+    index = (int)SendMessage(g_ComboxHwnd, CB_GETCURSEL, 0, 0);
+    if (index == CB_ERR || !GetWindowTextW(g_ComboxHwnd, target, 512))
+        return FALSE;
+    drive = GetPhyDriveInfoById(index);
+    if (!drive)
+        return FALSE;
+    number = drive->PhyDrive;
+    bytes = drive->SizeInBytes;
+    memcpy(serial, drive->SerialNumber, sizeof(serial));
+
+    for (step = 0; step < 2; ++step)
+    {
+        const WCHAR *warning = step ? _G(STR_INSTALL_TIP2) : _G(STR_INSTALL_TIP);
+        if (_snwprintf(prompt, 2048, L"PhysicalDrive%d    %ls\r\n\r\n%ls",
+                       number, target, warning) < 0)
+            return FALSE;
+        prompt[2047] = 0;
+        if (MessageBoxW(g_DialogHwnd, prompt, _G(STR_WARNING),
+                        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+            return FALSE;
+
+        /* Device notifications can refresh the list while a dialog is open. */
+        if (index != SendMessage(g_ComboxHwnd, CB_GETCURSEL, 0, 0) ||
+            !GetWindowTextW(g_ComboxHwnd, current, 512) || wcscmp(current, target))
+            return FALSE;
+        drive = GetPhyDriveInfoById(index);
+        if (!drive || drive->PhyDrive != number || drive->SizeInBytes != bytes ||
+            memcmp(serial, drive->SerialNumber, sizeof(serial)))
+            return FALSE;
+    }
+    return TRUE;
+}
+
 static void OnInstallBtnClick(void)
 {
     int nCurSel;
@@ -1268,12 +1309,7 @@ static void OnInstallBtnClick(void)
             }
         }
 
-        if (MessageBox(g_DialogHwnd, _G(STR_INSTALL_TIP), _G(STR_WARNING), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
-        {
-            return;
-        }
-
-        if (MessageBox(g_DialogHwnd, _G(STR_INSTALL_TIP2), _G(STR_WARNING), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+        if (!ConfirmErase())
         {
             return;
         }
@@ -1771,12 +1807,7 @@ static void OnClearFentoy(void)
     int SizeInMB = 0;
     PHY_DRIVE_INFO *pPhyDrive = NULL;
 
-    if (MessageBox(g_DialogHwnd, _G(STR_INSTALL_TIP), _G(STR_WARNING), MB_YESNO | MB_ICONWARNING) != IDYES)
-    {
-        return;
-    }
-
-    if (MessageBox(g_DialogHwnd, _G(STR_INSTALL_TIP2), _G(STR_WARNING), MB_YESNO | MB_ICONWARNING) != IDYES)
+    if (!ConfirmErase())
     {
         return;
     }

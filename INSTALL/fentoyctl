@@ -5,6 +5,7 @@
 # FentoyPlugson.sh / FentoyVlnk.sh tools.  It adds device discovery, health checks,
 # diagnostics, configuration profiles, JSON output, dry-run mode and self-update.
 
+CALLER_DIR=$PWD
 SELF="$0"
 case "$SELF" in
     */*) ;;
@@ -246,7 +247,7 @@ Install options
   --non-destructive       Try non-destructive installation
   --reserve <MiB>         Preserve free space at the end of the disk
   --label <name>          Label of the first exFAT partition (default: Fentoy)
-  --no-secure-boot        Disable Secure Boot support
+  --no-secure-boot        Omit optional Secure Boot files
   --dry-run               Print the underlying command without running it
   --json                  Emit a JSON result (tool output is sent to stderr;
                           install/update/force-install also require --yes)
@@ -270,6 +271,7 @@ Configuration
   config profiles         List available profiles
 
 Help & diagnostics
+  verify FILE [SHA256]    Check against a digest or FILE.sha256 without root
   doctor                  Check environment, package files and tools
   diag [-o <file>]        Collect a detailed diagnostic report
   self-update [options]   Update this package from GitHub releases
@@ -321,6 +323,63 @@ a unified CLI, and easier diagnostics.
 
 fentoy is free software, distributed under the GPLv3.
 EOF
+}
+
+cmd_verify() {
+    if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+        err "Usage: fentoyctl [--json] verify FILE [SHA256]"
+        return 2
+    fi
+    case "$1" in
+        /*) image=$1 ;;
+        *) image=$CALLER_DIR/$1 ;;
+    esac
+    if [ ! -f "$image" ] || [ ! -r "$image" ]; then
+        err "Cannot read image: $image"
+        return 2
+    fi
+    if [ "$#" -eq 2 ]; then
+        expected=$2
+    else
+        if [ ! -f "$image.sha256" ] || [ ! -r "$image.sha256" ]; then
+            err "Provide a SHA-256 digest or a trusted $image.sha256 file."
+            return 2
+        fi
+        # Consume only the digest. Never open a path supplied by a sidecar.
+        expected=$(awk 'NR == 1 {
+            sub(/\r$/, "")
+            if (toupper($1) == "SHA256" && $(NF-1) == "=") print $NF
+            else print $1
+            exit
+        }' < "$image.sha256") || return 2
+    fi
+    case "$expected" in *[!0-9A-Fa-f]*) expected="" ;; esac
+    if [ "${#expected}" -ne 64 ]; then
+        err "Invalid SHA-256 reference. Expected 64 hexadecimal digits."
+        return 2
+    fi
+    expected=$(printf '%s' "$expected" | tr 'A-F' 'a-f')
+    if command -v sha256sum >/dev/null 2>&1; then
+        digest=$(sha256sum < "$image") || { err "Image read failed."; return 2; }
+    elif command -v shasum >/dev/null 2>&1; then
+        digest=$(shasum -a 256 < "$image") || { err "Image read failed."; return 2; }
+    else
+        err "Install sha256sum or shasum to verify images."
+        return 2
+    fi
+    actual=${digest%% *}
+    verified=false
+    [ "$actual" = "$expected" ] && verified=true
+    if [ "$JSON" = 1 ]; then
+        printf '{"verified":%s,"sha256":"%s","expected":"%s"}\n' "$verified" "$actual" "$expected"
+    elif [ "$verified" = true ]; then
+        ok "SHA-256 verified  $actual  $1"
+    else
+        err "SHA-256 mismatch for $1. Do not boot this image."
+        err "Expected $expected"
+        err "Received $actual"
+    fi
+    [ "$verified" = true ]
 }
 
 cmd_version() {
@@ -507,7 +566,7 @@ cmd_device() {
                 out=$(sh Fentoy2Disk.sh $modeflag "$dev" 2>/dev/null)
                 ver=$(printf '%s\n' "$out" | sed -n 's/^Fentoy Version in Disk:[[:space:]]*//p' | head -n 1)
                 pstyle=$(printf '%s\n' "$out" | sed -n 's/^Disk Partition Style[[:space:]]*:[[:space:]]*//p' | head -n 1)
-                sb=$(printf '%s\n' "$out" | sed -n 's/^Secure Boot Support[[:space:]]*:[[:space:]]*//p' | head -n 1)
+                sb=$(printf '%s\n' "$out" | sed -n 's/^Secure Boot \(files\|Support\)[[:space:]]*:[[:space:]]*//p' | head -n 1)
                 if [ -n "$ver" ] && [ "$ver" != "NA" ]; then installed=true; else installed=false; fi
                 [ "$sb" = "YES" ] && sbjson=true || sbjson=false
                 printf '{"device":"%s","installed":%s,"version":"%s","partition_style":"%s","secure_boot":%s}\n' \
@@ -1316,6 +1375,7 @@ case "$cmd" in
     update|upgrade) cmd_device update "$@" ;;
     info)          cmd_device info "$@" ;;
     devices|list|ls) cmd_devices "$@" ;;
+    verify)        cmd_verify "$@" ;;
     doctor|check)  cmd_doctor "$@" ;;
     diag|diagnose) cmd_diag "$@" ;;
     config)        cmd_config "$@" ;;

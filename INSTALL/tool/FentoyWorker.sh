@@ -129,9 +129,10 @@ if [ "$MODE" = "list" ]; then
         fi
 
         if check_disk_secure_boot $DISK; then
-            echo "Secure Boot Support   : YES"
+            echo "Secure Boot files     : YES"
+            echo "File presence does not establish firmware trust. Use Fentoy 1.1.20 with Secure Boot off."
         else
-            echo "Secure Boot Support   : NO"
+            echo "Secure Boot files     : NO"
         fi
     else
         echo "Fentoy Version: NA"
@@ -245,7 +246,7 @@ if [ "$MODE" = "install" -a -z "$NONDESTRUCTIVE" ]; then
     #Print disk info
     echo "Disk : $DISK"
     parted -s $DISK p 2>&1 | grep Model
-    echo "Size : $disk_size_gb GiB"
+    echo "Size : $((disk_sector_num / 2048)) MiB"
     if [ -n "$VTGPT" ]; then
         echo "Style: GPT"
     else
@@ -258,26 +259,29 @@ if [ "$MODE" = "install" -a -z "$NONDESTRUCTIVE" ]; then
     fi
     echo ''
 
-    vtwarn "Attention:"
-    vtwarn "You will install Fentoy to $DISK."
-    vtwarn "All the data on the disk $DISK will be lost!!!"
-    echo ""
-
-    read -p 'Continue? (y/n) '  Answer
-    if [ "$Answer" != "y" ]; then
-        if [ "$Answer" != "Y" ]; then
-            exit 0
+    target_sys="/sys/block/${DISK#/dev/}"
+    target_model=$(cat "$target_sys/device/model" 2>/dev/null)
+    target_seq=$(cat "$target_sys/diskseq" 2>/dev/null)
+    target_mib=$((disk_sector_num / 2048))
+    for prompt in "Erase all partitions and install Fentoy" "Final confirmation"; do
+        vtwarn "$prompt"
+        vtwarn "ALL DATA WILL BE LOST on $DISK  |  ${target_model:-model unknown}  |  $target_mib MiB"
+        printf 'Erase %s? [y/N] ' "$DISK"
+        if ! read -r Answer; then
+            echo "Cancelled."
+            exit 1
         fi
-    fi
-
-    echo ""
-    vtwarn "All the data on the disk $DISK will be lost!!!"
-    read -p 'Double-check. Continue? (y/n) '  Answer
-    if [ "$Answer" != "y" ]; then
-        if [ "$Answer" != "Y" ]; then
-            exit 0
+        case "$Answer" in
+            y|Y) ;;
+            *) echo "Cancelled."; exit 1 ;;
+        esac
+        if [ "$(cat "$target_sys/size" 2>/dev/null)" != "$disk_sector_num" ] ||
+           [ "$(cat "$target_sys/device/model" 2>/dev/null)" != "$target_model" ] ||
+           [ "$(cat "$target_sys/diskseq" 2>/dev/null)" != "$target_seq" ]; then
+            vterr "Drive changed during confirmation. Select the target again."
+            exit 1
         fi
-    fi
+    done
 
     if [ $disk_sector_num -le $FENTOY_SECTOR_NUM ]; then
         vterr "No enough space in disk $DISK"
@@ -401,7 +405,7 @@ elif [ "$MODE" = "install" -a -n "$NONDESTRUCTIVE" ]; then
     #Print disk info
     echo "Disk : $DISK"
     parted -s $DISK p 2>&1 | grep Model
-    echo "Size : $disk_size_gb GiB" 
+    echo "Size : $((disk_sector_num / 2048)) MiB"
     echo "Style: $OldStyle"    
     echo ''
 
