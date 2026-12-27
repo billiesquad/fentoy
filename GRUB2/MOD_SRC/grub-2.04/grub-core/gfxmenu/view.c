@@ -56,7 +56,8 @@ grub_gfxmenu_view_new (const char *theme_path,
   grub_video_rgba_color_t default_fg_color;
   grub_video_rgba_color_t default_bg_color;
 
-  view = grub_malloc (sizeof (*view));
+  /* Theme errors destroy the view before menu_title_offset is assigned. */
+  view = grub_zalloc (sizeof (*view));
   if (! view)
     return 0;
 
