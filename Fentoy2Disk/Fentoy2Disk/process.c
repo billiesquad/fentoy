@@ -24,7 +24,7 @@
 */
 
 
-#include <Windows.h>
+#include <windows.h>
 #include <time.h>
 #include <winternl.h>
 #include <commctrl.h>
@@ -36,7 +36,7 @@
 #include "fat_filelib.h"
 #include "ff.h"
 #include "process.h"
-#include <Psapi.h>
+#include <psapi.h>
 
 
 OPENED_LIBRARIES_VARS;

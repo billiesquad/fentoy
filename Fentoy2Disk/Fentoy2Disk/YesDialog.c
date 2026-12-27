@@ -18,7 +18,7 @@
  *
  */
 
-#include <Windows.h>
+#include <windows.h>
 #include <commctrl.h>
 #include "resource.h"
 #include "Language.h"

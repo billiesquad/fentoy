@@ -18,12 +18,12 @@
 *
 */
 
-#include <Windows.h>
+#include <windows.h>
 #include <winternl.h>
 #include <commctrl.h>
 #include <initguid.h>
 #include <vds.h>
-#include <VersionHelpers.h>
+#include <versionhelpers.h>
 #include "Fentoy2Disk.h"
 #include "DiskService.h"
 

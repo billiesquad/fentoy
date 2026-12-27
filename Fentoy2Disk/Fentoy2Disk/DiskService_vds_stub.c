@@ -1,4 +1,4 @@
-#include <Windows.h>
+#include <windows.h>
 #include "Fentoy2Disk.h"
 #include "DiskService.h"
 

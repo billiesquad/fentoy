@@ -23,7 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #else
-#include <Windows.h>
+#include <windows.h>
 #include "Fentoy2Disk.h"
 #endif
 

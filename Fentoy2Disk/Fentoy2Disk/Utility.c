@@ -18,7 +18,7 @@
  * along with this program; if not, see <http://www.gnu.org/licenses/>.
  *
  */
-#include <Windows.h>
+#include <windows.h>
 #include "Fentoy2Disk.h"
 
 void TraceOut(const char *Fmt, ...)

@@ -23,7 +23,7 @@
 #include <string.h>
 #include <errno.h>
 #if defined(_MSC_VER) || defined(WIN32)
-#include <Windows.h>
+#include <windows.h>
 #define uint32_t UINT32
 #else
 #include <unistd.h>

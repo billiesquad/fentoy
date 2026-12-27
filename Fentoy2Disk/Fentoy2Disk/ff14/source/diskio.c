@@ -7,11 +7,11 @@
 /* storage control modules to the FatFs module with a defined API.       */
 /*-----------------------------------------------------------------------*/
 
-#include <Windows.h>
+#include <windows.h>
 
 #include "ff.h"			/* Obtains integer types */
 #include "diskio.h"		/* Declarations of disk functions */
-#include "../Fentoy2Disk.h"
+#include "Fentoy2Disk.h"
 
 
 /* Definitions of physical drive number for each drive */

@@ -19,7 +19,7 @@
  *
  */
  
-#include <Windows.h>
+#include <windows.h>
 #include <time.h>
 #include <winternl.h>
 #include <commctrl.h>

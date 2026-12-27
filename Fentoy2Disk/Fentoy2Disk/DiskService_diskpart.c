@@ -18,7 +18,7 @@
  *
  */
  
-#include <Windows.h>
+#include <windows.h>
 #include <winternl.h>
 #include <commctrl.h>
 #include <initguid.h>

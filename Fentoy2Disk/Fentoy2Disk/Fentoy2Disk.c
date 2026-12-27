@@ -18,7 +18,7 @@
  *
  */
 
-#include <Windows.h>
+#include <windows.h>
 #include "resource.h"
 #include "Language.h"
 #include "Fentoy2Disk.h"

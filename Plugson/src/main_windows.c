@@ -1,7 +1,7 @@
-﻿#include <Windows.h>
-#include <Shlobj.h>
+﻿#include <windows.h>
+#include <shlobj.h>
 #include <tlhelp32.h>
-#include <Psapi.h>
+#include <psapi.h>
 #include <commctrl.h>
 #include <resource.h>
 #include <fentoy_define.h>
