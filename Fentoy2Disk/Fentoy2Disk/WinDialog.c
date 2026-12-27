@@ -884,12 +884,50 @@ HWND CreateClusterToolTip(int toolID, HWND hDlg, PTSTR pszText)
     return hwndTip;
 }
 
+static HFONT g_VersionFont;
+
+/* Keep the version between the lock icon and the format labels at any DPI. */
+static void FitVersion(HWND parent, HWND version, HWND icon, HWND format, HWND style)
+{
+    RECT label, lock, fs, partition;
+    int x, right;
+    if (!GetWindowRect(version, &label) || !GetWindowRect(icon, &lock) ||
+        !GetWindowRect(format, &fs) || !GetWindowRect(style, &partition))
+        return;
+
+    MapWindowPoints(NULL, parent, (POINT *)&label, 2);
+    MapWindowPoints(NULL, parent, (POINT *)&lock, 2);
+    MapWindowPoints(NULL, parent, (POINT *)&fs, 2);
+    MapWindowPoints(NULL, parent, (POINT *)&partition, 2);
+    x = lock.right + 4;
+    right = (fs.left < partition.left ? fs.left : partition.left) - 4;
+    if (right > x)
+        MoveWindow(version, x, label.top, right - x, label.bottom - label.top, TRUE);
+}
+
+static void LayoutVersions(HWND parent)
+{
+    FitVersion(parent, g_StaticLocalVerHwnd, g_LocalIconSecureHwnd,
+               g_StaticLocalFsHwnd, g_StaticLocalStyleHwnd);
+    FitVersion(parent, g_StaticDiskVerHwnd, g_DiskIconSecureHwnd,
+               g_StaticDevFsHwnd, g_StaticDiskStyleHwnd);
+}
+
+static COLORREF VersionColor(BOOL warning)
+{
+    HIGHCONTRAST contrast = { sizeof(HIGHCONTRAST) };
+    if (SystemParametersInfo(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
+        (contrast.dwFlags & HCF_HIGHCONTRASTON))
+        return GetSysColor(COLOR_WINDOWTEXT);
+    return warning ? RGB(166, 59, 9) : RGB(6, 98, 65);
+}
+
 static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
 {
 	//HFONT hStyleFont;
     HFONT hDlgFont;
     HFONT hDlgBoldFont;
-    HFONT hStaticFont;	
+    RECT versionRect;
     HICON hIcon;
     HICON hSecureIcon;
     CHAR WinText[128];
@@ -945,21 +983,18 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
     SetWindowTextA(hWnd, WinText);
 
     // Set static text & font 
-    hStaticFont = CreateFont(26, 0, 0, 0, FW_BOLD, FALSE, FALSE, 0,
-        ANSI_CHARSET, OUT_DEFAULT_PRECIS,
-        CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-        DEFAULT_PITCH&FF_SWISS, TEXT("Courier New"));
-	SendMessage(g_StaticLocalVerHwnd, WM_SETFONT, (WPARAM)hStaticFont, TRUE);
-	SendMessage(g_StaticDiskVerHwnd, WM_SETFONT, (WPARAM)hStaticFont, TRUE);
-
-#if 0
-	hStyleFont = CreateFont(16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, 0,
-		ANSI_CHARSET, OUT_DEFAULT_PRECIS,
-		CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-		DEFAULT_PITCH&FF_SWISS, TEXT("Courier New"));
-	SendMessage(g_StaticLocalStyleHwnd, WM_SETFONT, (WPARAM)hStyleFont, TRUE);
-	SendMessage(g_StaticDiskStyleHwnd, WM_SETFONT, (WPARAM)hStyleFont, TRUE);
-#endif
+    if (GetClientRect(g_StaticLocalVerHwnd, &versionRect) && versionRect.bottom > 0)
+    {
+        g_VersionFont = CreateFont(versionRect.bottom, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, 0,
+            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+            DEFAULT_PITCH | FF_SWISS, TEXT("Segoe UI"));
+        if (g_VersionFont)
+        {
+            SendMessage(g_StaticLocalVerHwnd, WM_SETFONT, (WPARAM)g_VersionFont, TRUE);
+            SendMessage(g_StaticDiskVerHwnd, WM_SETFONT, (WPARAM)g_VersionFont, TRUE);
+        }
+    }
+    LayoutVersions(hWnd);
 
     SetWindowTextA(g_StaticLocalFsHwnd, GetFentoyFsName());
     UpdateClusterTipMsg(IDC_STATIC_LOCAL_FS, hWnd, g_LocalClusterTipHwnd, GetClusterSizeTip());
@@ -2011,12 +2046,12 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
                 ExpandDlg(g_DialogHwnd, IDC_STATIC_DISK, WidthDelta / 2);
                 MoveDlg(g_DialogHwnd, IDC_STATIC_DISK, WidthDelta / 2);
                 MoveDlg(g_DialogHwnd, IDC_ICON_DISK_SECURE, WidthDelta / 2);
-                MoveDlg(g_DialogHwnd, IDC_STATIC_DISK_VER, WidthDelta / 2);
 
                 MoveDlg(g_DialogHwnd, IDC_STATIC_LOCAL_FS, WidthDelta / 2);
                 MoveDlg(g_DialogHwnd, IDC_STATIC_LOCAL_STYLE, WidthDelta / 2);
                 MoveDlg(g_DialogHwnd, IDC_STATIC_DEV_FS, WidthDelta);
                 MoveDlg(g_DialogHwnd, IDC_STATIC_DEV_STYLE, WidthDelta);
+                LayoutVersions(g_DialogHwnd);
                 
                 ExpandDlg(g_DialogHwnd, IDC_STATIC_DEV, WidthDelta);
                 ExpandDlg(g_DialogHwnd, IDC_COMBO1, WidthDelta);
@@ -2105,18 +2140,25 @@ INT_PTR CALLBACK DialogProc(HWND hWnd, UINT Message, WPARAM wParam, LPARAM lPara
             InitDialog(hWnd, wParam, lParam);
             break;
         }
+        case WM_DESTROY:
+            if (g_VersionFont)
+            {
+                DeleteObject(g_VersionFont);
+                g_VersionFont = NULL;
+            }
+            break;
         case WM_CTLCOLORSTATIC:
         {
             if (GetDlgItem(hWnd, IDC_STATIC_LOCAL_VER) == (HANDLE)lParam)
             {
                 SetBkMode((HDC)wParam, TRANSPARENT);
-                SetTextColor((HDC)wParam, RGB(255, 0, 0));
+                SetTextColor((HDC)wParam, VersionColor(FALSE));
                 return (LRESULT)(HBRUSH)(GetStockObject(HOLLOW_BRUSH));
             }
             else if (GetDlgItem(hWnd, IDC_STATIC_DISK_VER) == (HANDLE)lParam)
             {
                 SetBkMode((HDC)wParam, TRANSPARENT);
-                SetTextColor((HDC)wParam, g_InvalidClusterSize ? RGB(0, 0, 255) : RGB(255, 0, 0));
+                SetTextColor((HDC)wParam, VersionColor(g_InvalidClusterSize));
                 return (LRESULT)(HBRUSH)(GetStockObject(HOLLOW_BRUSH));
             }
             

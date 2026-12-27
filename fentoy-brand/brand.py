@@ -349,43 +349,23 @@ def gradient_rect(w, h, colors, radius=None):
     return g.resize((w, h), Image.LANCZOS)
 
 
-def boot_background(W=1920, H=1080):
-    spec = edition_spec()
-    photo = Image.open(photo_path()).convert("RGB")
-    # pixel-art scene: upscale with nearest-neighbour to keep crisp pixel look
-    base = cover(photo, W, H, focus=(0.5, 0.42), resample=Image.NEAREST).convert("RGBA")
-    # soft overall grade so the logo/menu pop
-    grade = Image.new("RGBA", (W, H), (4, 24, 16, 70))
-    base.alpha_composite(grade)
+def boot_background(W=None, H=None):
+    """Reuse the boot artwork committed with the firmware theme."""
+    artwork = os.path.join(ROOT, "INSTALL", "grub", "themes", "fentoy", "background.png")
+    with Image.open(artwork) as image:
+        if W and H:
+            return image.resize((W, H), Image.LANCZOS)
+        return image.copy()
 
-    # top / bottom darkening
-    top = Image.new("RGBA", (W, H), (3, 14, 9, 0))
-    top.putalpha(gradient_mask_v(W, H, lambda t: 205 * max(0.0, 1 - t / 0.24) ** 1.5))
-    base.alpha_composite(top)
-    bot = Image.new("RGBA", (W, H), (3, 14, 9, 0))
-    bot.putalpha(gradient_mask_v(W, H, lambda t: 190 * max(0.0, (t - 0.76) / 0.24) ** 1.3))
-    base.alpha_composite(bot)
 
-    # dark green sheet on the left so the menu items always read well
-    fade_end = 0.64
-    strength = 242
-    sheet = Image.new("RGBA", (W, H), (3, 20, 13, 0))
-    sheet.putalpha(gradient_mask_h(W, H, lambda t: strength * (1 - min(1.0, max(0.0, (t - 0.04) / fade_end)) ** 1.25)))
-    base.alpha_composite(sheet)
-
-    # Brand lockup, top-left
-    lk = with_shadow(lockup(168), blur=12, offset=(0, 6), alpha=180)
-    base.alpha_composite(lk, (54 - 36, 30 - 36))
-
-    # Tagline under lockup
-    tag = tracked_text("MULTIBOOT  USB", "segoeuib.ttf", 26, spec["tagline"] + (235,), tracking=0.36)
-    base.alpha_composite(tag, (86, 222))
-
-    # Thin green->yellow accent line under tagline
-    line = gradient_rect(330, 4, spec["accent"], radius=2)
-    base.alpha_composite(line, (86, 262))
-
-    return base.convert("RGB")
+def boot_logo():
+    stops = [(0.0, (231, 255, 242)), (1.0, (166, 242, 202))]
+    text, _ = wordmark(33, font_name="segoeuib.ttf", segments=[("fentoy", stops)])
+    leaf = fern_logo(54)
+    result = Image.new("RGBA", (60 + text.width, 56))
+    result.alpha_composite(leaf, (0, 0))
+    result.alpha_composite(text, (60, (56 - text.height) // 2))
+    return result
 
 
 def rounded_rect_rgba(w, h, radius, fill, outline=None, outline_w=2):
@@ -450,9 +430,17 @@ message-bg-color: "#04120c"
 terminal-box: "terminal_box_*.png"
 terminal-font: "Unicode Regular 14"
 
++ image {
+    left = 5%
+    top = 4%
+    width = 196
+    height = 56
+    file = "wordmark.png"
+}
+
 + hbox{
     left = 5%
-    top = 25%
+    top = 16%
     width = 70%
     height = 25
     + label {text = "/  Find      M  Checksum      F7  Text mode" color = "#c9ffe3" align = "left"}
@@ -460,9 +448,9 @@ terminal-font: "Unicode Regular 14"
 
 + boot_menu {
   left = 5%
-  width = 52%
-  top = 31%
-  height = 54%
+  width = 53%
+  top = 22%
+  height = 53%
 
   menu_pixmap_style = "menu_*.png"
 
@@ -483,13 +471,21 @@ terminal-font: "Unicode Regular 14"
 }
 
 
++ hbox{
+    left = 5%
+    top = 78%
+    width = 90%
+    height = 25
+    + label {text = "Fentoy's top OS pick for any PC    rayelinux.com" color = "#afe1c4" align = "left"}
+}
+
 + progress_bar {
   id = "__timeout__"
   text = "@TIMEOUT_NOTIFICATION_SHORT@"
 
-  left = 90%
-  width = 10%
-  top = 90%
+  left = 70%
+  width = 22%
+  top = 78%
 
   text_color = "#a3e635"
   bar_style = "*"
@@ -615,6 +611,7 @@ def build_edition():
 
     print(f"[{edition}] theme slices ...")
     save_theme_slices(theme)
+    boot_logo().save(os.path.join(theme, "wordmark.png"), optimize=True)
     with open(os.path.join(theme, "theme.txt"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(THEME_TXT)
 

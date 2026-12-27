@@ -9,9 +9,17 @@ message-bg-color: "#04120c"
 terminal-box: "terminal_box_*.png"
 terminal-font: "Unicode Regular 14"
 
++ image {
+    left = 5%
+    top = 4%
+    width = 196
+    height = 56
+    file = "wordmark.png"
+}
+
 + hbox{
     left = 5%
-    top = 25%
+    top = 16%
     width = 70%
     height = 25
     + label {text = "/  Find      M  Checksum      F7  Text mode" color = "#c9ffe3" align = "left"}
@@ -19,9 +27,9 @@ terminal-font: "Unicode Regular 14"
 
 + boot_menu {
   left = 5%
-  width = 52%
-  top = 31%
-  height = 54%
+  width = 53%
+  top = 22%
+  height = 53%
 
   menu_pixmap_style = "menu_*.png"
 
@@ -42,13 +50,21 @@ terminal-font: "Unicode Regular 14"
 }
 
 
++ hbox{
+    left = 5%
+    top = 78%
+    width = 90%
+    height = 25
+    + label {text = "Fentoy's top OS pick for any PC    rayelinux.com" color = "#afe1c4" align = "left"}
+}
+
 + progress_bar {
   id = "__timeout__"
   text = "@TIMEOUT_NOTIFICATION_SHORT@"
 
-  left = 90%
-  width = 10%
-  top = 90%
+  left = 70%
+  width = 22%
+  top = 78%
 
   text_color = "#a3e635"
   bar_style = "*"
