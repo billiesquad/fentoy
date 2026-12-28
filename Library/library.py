@@ -1,0 +1,285 @@
+"""Fentoy's graphical catalog, shared by desktop and boot sessions."""
+from pathlib import Path
+import os
+import queue
+import sys
+import threading
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+import webbrowser
+
+from transfer import ROOT, Transfer, tools
+
+BOOT = sys.platform.startswith('linux') and Path('/run/fentoy-library').exists()
+if BOOT:
+    import live
+
+PAPER = '#f1f6f3'
+INK = '#102f24'
+GREEN = '#116743'
+MUTED = '#486458'
+DARK = '#073324'
+WHITE = '#ffffff'
+FONT = 'Segoe UI' if os.name == 'nt' else 'DejaVu Sans'
+
+
+def label(parent, text, size=10, color=INK, bold=False, **kwargs):
+    return tk.Label(parent, text=text, fg=color, bg=parent['bg'], anchor='w',
+                    font=(FONT, size, 'bold' if bold else 'normal'), **kwargs)
+
+
+def button(parent, text, action, primary=False):
+    return tk.Button(parent, text=text, command=action, relief='flat', bd=0, cursor='hand2',
+                     font=(FONT, 10, 'bold'), padx=13, pady=7, highlightthickness=0,
+                     bg=GREEN if primary else '#def1e6', fg=WHITE if primary else GREEN,
+                     activebackground='#a8e7c2', activeforeground=INK)
+
+
+class Library:
+    def __init__(self, app):
+        self.app = app
+        app.title('Fentoy Library')
+        app.configure(bg=PAPER)
+        app.protocol('WM_DELETE_WINDOW', self.close)
+        if BOOT:
+            app.attributes('-fullscreen', True)
+        else:
+            app.geometry('840x590')
+            app.minsize(720, 535)
+        self.events = queue.Queue()
+        self.transfer = None
+        self.devices = {}
+        self.actions = []
+        top = tk.Frame(app, bg=DARK, padx=24, pady=12)
+        top.pack(fill='x')
+        label(top, 'Fentoy', 18, WHITE, True).pack(side='left')
+        label(top, '  /  Image library', 14, '#afe5c5').pack(side='left')
+        if BOOT:
+            button(top, 'Restart', self.close).pack(side='right')
+            button(top, 'Wi-Fi', self.wifi).pack(side='right', padx=8)
+        else:
+            button(top, 'Check local ISO', self.check).pack(side='right')
+        main = tk.Frame(app, bg=PAPER, padx=22, pady=10)
+        if BOOT:
+            main.place(relx=.5, rely=.53, anchor='center', width=min(950, app.winfo_screenwidth()-10))
+        else:
+            main.pack(fill='both', expand=True)
+        label(main, 'Save to', bold=True).pack(anchor='w')
+        bar = tk.Frame(main, bg=PAPER)
+        bar.pack(fill='x', pady=(3, 10))
+        self.folder = tk.StringVar()
+        if BOOT:
+            self.place = ttk.Combobox(bar, textvariable=self.folder, state='readonly')
+        else:
+            downloads = Path.home() / 'Downloads'
+            self.folder.set(str(downloads if downloads.is_dir() else Path.home()))
+            self.place = ttk.Entry(bar, textvariable=self.folder, state='readonly')
+        self.place.pack(side='left', fill='x', expand=True, ipady=4)
+        self.browse = button(bar, 'Refresh' if BOOT else 'Change folder', self.choose)
+        self.browse.pack(side='right', padx=(10, 0))
+        self.agree = tk.BooleanVar()
+        for item in tools.catalog():
+            card = tk.Frame(main, bg=WHITE, padx=14, pady=9)
+            card.pack(fill='x', pady=(0, 7))
+            action = button(card, 'Download', lambda x=item: self.start(x), True)
+            action.pack(side='right', padx=(8, 0))
+            self.actions.append(action)
+            title = item['name'] + '  ' + item['version']
+            label(card, title, 12, INK, True).pack(anchor='w')
+            details = '{:,.0f} MiB   ·   {}'.format(item['bytes']/1048576, item['description'])
+            label(card, details, 9, MUTED, wraplength=505, justify='left').pack(anchor='w')
+            if item['id'] == 'raye':
+                accept = tk.Checkbutton(card, variable=self.agree, text='I agree to the Raye download terms',
+                                        bg=WHITE, activebackground=WHITE, fg=INK, font=(FONT, 9))
+                accept.pack(side='left')
+                link = label(card, 'rayelinux.com/en/download/', 9, GREEN, cursor='hand2')
+                link.pack(side='left', padx=4)
+                link.bind('<Button-1>', lambda event, url=item['page']: self.terms(url))
+        self.status = label(main, 'Ready  ·  aria2c   /   SHA-256 verification', 10, GREEN, True,
+                            wraplength=630, justify='left')
+        self.status.pack(anchor='w', pady=(3, 5))
+        bottom = tk.Frame(main, bg=PAPER)
+        bottom.pack(fill='x')
+        self.meter = ttk.Progressbar(bottom, maximum=100)
+        self.meter.pack(side='left', fill='x', expand=True)
+        self.pause = button(bottom, 'Pause', self.cancel)
+        self.pause.config(state='disabled')
+        self.pause.pack(side='right', padx=(12, 0))
+        if BOOT:
+            self.link_state = label(top, 'Checking connection…', 10, '#afe5c5')
+            self.link_state.pack(side='right', padx=8)
+            self.background(live.connection, self.update_connection)
+            self.choose()
+        app.after(100, self.poll)
+
+    def update_connection(self, state, error):
+        self.link_state.config(text=state or 'Network unavailable')
+        self.app.after(10000, lambda: self.background(live.connection, self.update_connection))
+
+    def terms(self, url):
+        if BOOT:
+            messagebox.showinfo('Raye Linux', 'Review the publisher’s terms on another device before accepting.\n\n' + url)
+        else:
+            webbrowser.open(url)
+
+    def background(self, task, done):
+        def work():
+            try:
+                result = task()
+            except Exception as exc:
+                self.events.put((done, None, str(exc)))
+            else:
+                self.events.put((done, result, None))
+        threading.Thread(target=work, daemon=True).start()
+
+    def poll(self):
+        while not self.events.empty():
+            callback, result, error = self.events.get()
+            callback(result, error)
+        self.app.after(100, self.poll)
+
+    def choose(self):
+        if BOOT:
+            self.browse.config(state='disabled')
+            self.status.config(text='Looking for a Fentoy USB…')
+            self.background(live.media, self.found)
+        else:
+            path = filedialog.askdirectory(initialdir=self.folder.get(), mustexist=True)
+            if path:
+                self.folder.set(path)
+
+    def found(self, devices, error):
+        self.browse.config(state='normal')
+        self.devices = devices or {}
+        self.place['values'] = tuple(self.devices)
+        self.folder.set(next(iter(self.devices)) if len(self.devices) == 1 else '')
+        self.status.config(text=error or ('Downloads go into the USB’s ISO folder.' if devices else
+                                'Connect your Fentoy USB and click Refresh.'))
+
+    def progress(self, text, value):
+        self.events.put((self.display, text, value))
+
+    def display(self, text, value):
+        self.status.config(text=text)
+        if 'Checking' in text:
+            self.pause.config(state='disabled')
+        self.meter.stop()
+        if value is None:
+            self.meter.config(mode='indeterminate')
+            self.meter.start(20)
+        else:
+            self.meter.config(mode='determinate', value=value)
+
+    def busy(self, active):
+        for action in self.actions + [self.browse]:
+            action.config(state='disabled' if active else 'normal')
+        self.place.config(state='disabled' if active else 'readonly')
+
+    def check(self):
+        if self.transfer:
+            return
+        path = filedialog.askopenfilename(filetypes=[('Disk image', '*.iso *.ISO')])
+        if path:
+            def check_file():
+                sha = tools.digest(Path(path))
+                match = next((x['name'] for x in tools.catalog() if x['sha256'] == sha), None)
+                return 'Verified  ·  ' + match if match else 'No catalog match. SHA-256  ' + sha
+            self.transfer = Transfer(self.progress)
+            self.busy(True)
+            self.display('Checking SHA-256…', None)
+            self.background(check_file, self.finish)
+
+    def start(self, item):
+        if self.transfer:
+            return
+        agreed = self.agree.get()
+        if item['id'] == 'raye' and not agreed:
+            messagebox.showinfo('Raye Linux', 'Review and accept the Raye download terms first.')
+            return
+        selected = self.folder.get()
+        if not selected:
+            messagebox.showinfo('Save to', 'Choose your Fentoy USB first.')
+            return
+        self.transfer = Transfer(self.progress)
+        self.busy(True)
+        self.pause.config(state='normal')
+        self.display('Preparing ' + item['name'] + '…', None)
+
+        def fetch():
+            folder = live.destination(selected, self.devices.get(selected)) if BOOT else Path(selected)
+            path = self.transfer.download(item, folder, agreed)
+            if BOOT:
+                return 'Verified  ·  ' + Path(path).name + '  ·  Restart to boot it.'
+            return 'Verified  ·  ' + path
+        self.background(fetch, self.finish)
+
+    def finish(self, result, error):
+        self.transfer = None
+        self.pause.config(state='disabled')
+        self.busy(False)
+        self.display(error or result, 0 if error else 100)
+
+    def cancel(self):
+        if self.transfer:
+            self.transfer.stop.set()
+            self.pause.config(state='disabled')
+            self.status.config(text='Pausing…')
+
+    def close(self):
+        if self.transfer:
+            messagebox.showinfo('Transfer active', 'Pause the download or wait for verification to finish.')
+        elif BOOT:
+            if messagebox.askokcancel('Restart', 'Restart and return to the boot menu?'):
+                os.sync()
+                self.app.destroy()
+        else:
+            self.app.destroy()
+
+    def wifi(self):
+        win = tk.Toplevel(self.app, bg=WHITE, padx=22, pady=20)
+        win.title('Wi-Fi')
+        win.transient(self.app)
+        win.grab_set()
+        label(win, 'Wi-Fi', 15, GREEN, True).pack(anchor='w')
+        networks = ttk.Combobox(win, width=38)
+        networks.pack(fill='x', pady=8)
+        label(win, 'Password  ·  leave blank for open networks', 9).pack(anchor='w')
+        key = ttk.Entry(win, show='•')
+        key.pack(fill='x', pady=6)
+        note = label(win, '', 9, MUTED, wraplength=340, justify='left')
+        note.pack(pady=5)
+
+        def scanned(items, error):
+            if win.winfo_exists():
+                scan.config(state='normal')
+                networks['values'] = items or ()
+                note.config(text=error or ('Choose a network.' if items else 'No networks found. Check your adapter.'))
+
+        def refresh():
+            scan.config(state='disabled')
+            note.config(text='Scanning…')
+            self.background(live.wireless, scanned)
+
+        def joined(ssid, error):
+            if win.winfo_exists():
+                connect.config(state='normal')
+                note.config(text='Connection failed. Check the network and password.' if error
+                            else 'Connected to ' + ssid)
+
+        def join():
+            ssid, password = networks.get(), key.get()
+            key.delete(0, 'end')
+            note.config(text='Connecting…')
+            connect.config(state='disabled')
+            self.background(lambda: live.join(ssid, password), joined)
+        scan = button(win, 'Rescan', refresh)
+        scan.pack(side='left')
+        connect = button(win, 'Connect', join, True)
+        connect.pack(side='right')
+        refresh()
+
+
+if __name__ == '__main__':
+    window = tk.Tk()
+    Library(window)
+    window.mainloop()

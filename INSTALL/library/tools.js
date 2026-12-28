@@ -24,43 +24,30 @@ function command(text, parent = body) {
   parent.append(block);
 }
 byId('catalog').onclick = () => {
-  showTool('Image catalog', 'Run the command in your extracted package folder. Install aria2 first. Downloads resume and are checked against the pinned SHA-256 before the ISO appears.');
-  const platforms = element('select', '');
-  platforms.setAttribute('aria-label', 'Download platform');
-  for (const name of ['Windows · Python 3', 'Linux', 'aria2c only']) platforms.add(new Option(name));
-  if (!navigator.platform.startsWith('Win')) platforms.selectedIndex = 1;
-  const list = element('section', '');
-  body.append(platforms, list);
-  function refresh() {
-    list.replaceChildren();
-    for (const item of imageCatalog) {
-      const section = element('article', '');
-      const link = element('a', 'Publisher ↗');
-      Object.assign(link, {href:item.page, target:'_blank', rel:'noopener noreferrer'});
-      section.append(link, element('h3', item.name + ' ' + item.version),
-        element('p', size(item.bytes) + ' · ' + item.description),
-        element('code', item.sha256, 'checksum'));
-      const actions = element('div', '');
-      if (item.id === 'raye') {
-        const label = element('label', ''), check = element('input', '');
-        check.type = 'checkbox';
-        check.onchange = () => actions.hidden = !check.checked;
-        actions.hidden = true;
-        label.append(check, ' I have read and agree to the terms on Raye’s download page.');
-        section.append(label);
-      }
-      const options = ' fetch ' + item.id + ' .' + (item.id === 'raye' ? ' --accept-raye-terms' : '');
-      const raw = 'aria2c --no-conf=true -c -x4 -s4 --auto-file-renaming=false --check-integrity=true --checksum=sha-256=' + item.sha256 + ' "' + item.url + '"';
-      if (platforms.selectedIndex === 2) {
-        actions.append(element('p', 'Download to an empty staging folder. Move the ISO to your USB only after aria2c reports OK.'));
-      }
-      command(['py fentoy-tools.py' + options, './fentoyctl' + options, raw][platforms.selectedIndex], actions);
-      section.append(actions);
-      list.append(section);
+  showTool('Image catalog', 'Open Fentoy Library on your desktop or boot the Library ISO for resumable aria2c downloads and automatic verification. Browser downloads can be checked here with Add images.');
+  for (const item of imageCatalog) {
+    const section = element('article', '');
+    const link = element('a', 'Publisher ↗');
+    Object.assign(link, {href:item.page, target:'_blank', rel:'noopener noreferrer'});
+    section.append(link, element('h3', item.name + ' ' + item.version),
+      element('p', size(item.bytes) + ' · ' + item.description),
+      element('code', item.sha256, 'checksum'));
+    const download = button('Download in browser', () => {
+      const anchor = element('a', '');
+      Object.assign(anchor, {href:item.url, rel:'noopener noreferrer', download:''});
+      anchor.click();
+    }, 'solid');
+    if (item.id === 'raye') {
+      const label = element('label', ''), check = element('input', '');
+      check.type = 'checkbox';
+      download.disabled = true;
+      check.onchange = () => download.disabled = !check.checked;
+      label.append(check, ' I have read and agree to the terms on Raye’s download page.');
+      section.append(label);
     }
+    section.append(download);
+    body.append(section);
   }
-  platforms.onchange = refresh;
-  refresh();
 };
 
 function reportPicker(type) {
@@ -82,7 +69,7 @@ function reportPicker(type) {
       for (const item of data.checks) {
         if (!['ok','warning','error'].includes(item.status)) throw Error();
         const row = element('article', '');
-        row.append(element('strong', item.status.toUpperCase() + ' · ' + item.name),
+        row.append(element('strong', item.status.toUpperCase() + ' Â· ' + item.name),
                    element('p', item.message));
         report.append(row);
       }

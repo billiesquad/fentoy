@@ -1,0 +1,48 @@
+#!/bin/sh
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DISPLAY=:0 LANG=C.UTF-8
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs tmpfs /run
+mkdir -p /run/dbus /run/udev /run/NetworkManager
+touch /run/fentoy-library
+echo 'Starting Fentoy Library...'
+hostname fentoy
+modprobe af_packet
+modprobe virtio_net
+udevd --daemon
+udevadm trigger --type=subsystems --action=add
+udevadm trigger --type=devices --action=add
+udevadm settle --timeout=12
+dbus-uuidgen --ensure
+dbus-daemon --system --fork
+wpa_supplicant -u -B
+NetworkManager --no-daemon >/run/network.log 2>&1 &
+/usr/libexec/Xorg :0 vt1 -nolisten tcp -noreset -logfile /run/Xorg.log &
+server=$!
+for i in $(seq 1 100); do
+    [ -S /tmp/.X11-unix/X0 ] && break
+    sleep .2
+done
+openbox --sm-disable &
+cd /opt/library
+if grep -qw library.debug /proc/cmdline; then
+    (sleep 15; nmcli device status; ip route; cat /etc/resolv.conf; tail /run/network.log) &
+fi
+python3 -B library.py
+status=$?
+if [ "$status" != 0 ]; then
+    tail -30 /run/Xorg.log
+    tail -10 /run/network.log
+    echo 'Library startup failed. Restarting in 45 seconds.'
+    sleep 45
+fi
+kill "$server" 2>/dev/null
+sync
+for disk in /mnt/*; do
+    [ -d "$disk" ] && umount "$disk"
+done
+reboot -f

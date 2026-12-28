@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+base=$(dirname "$(readlink -f "$0")")/aria
+for cert in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+    if [ -r "$cert" ]; then
+        set -- "--ca-certificate=$cert" "$@"
+        break
+    fi
+done
+exec "$base/lib/ld-musl-x86_64.so.1" --library-path "$base/lib" "$base/aria2c" "$@"
