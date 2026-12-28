@@ -523,7 +523,7 @@ def gui(removal=False):
                 status.config(text=result)
                 return
             devices[:] = result
-            disk.config(values=['{} · {} · {:.1f} GiB · {:.1f} GiB free for new partitions'.format(
+            disk.config(values=['{} · {} · {:.1f} GiB · {:.1f} GiB unallocated'.format(
                 d['model'], ('Disk ' if WIN else '')+d['device'],
                 d['size']/(1024*MIB), d['free']/(1024*MIB)) for d in devices])
             match = next((i for i, d in enumerate(devices) if d['id'] == old_id), None)

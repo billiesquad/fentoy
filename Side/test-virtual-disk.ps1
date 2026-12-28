@@ -92,7 +92,7 @@ try {
     Invoke-Fixture remove @('--confirm', "DELETE $suffix")
     $removed = @(Get-FixtureDisk | Get-Partition | Where-Object Guid -eq $side[0].Guid)
     if ($removed.Count -or (Get-FileHash $sentinel).Hash -ne $hash) { throw 'Removal verification failed.' }
-    'Windows VHDX NTFS resize, copy, removal and preserved sentinel passed.' 
+    'Windows VHDX NTFS resize, copy, removal and preserved sentinel passed.'
 } finally {
     Dismount-DiskImage -ImagePath $path
 }
