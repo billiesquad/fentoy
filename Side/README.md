@@ -1,8 +1,10 @@
-# Fentoy Side 0.2.2 · No-USB preview
+# Fentoy Side 0.2.3 · No-USB preview
 
-[Windows and Linux downloads](https://github.com/billiesquad/fentoy/releases/tag/side-0.2.2) · [Windows removal script](Remove-FentoySide.ps1) · [Linux removal script](remove-fentoy-side.sh)
+[Previous preview (0.2.2)](https://github.com/billiesquad/fentoy/releases/tag/side-0.2.2) · [Windows removal script](Remove-FentoySide.ps1) · [Linux removal script](remove-fentoy-side.sh)
 
 Boot one Linux live ISO from a new FAT32 partition on an internal GPT disk. Choose an ISO and a disk in the app. Side uses unallocated space when available and can shorten a supported volume to make room. It keeps existing partition starts and boot order.
+
+You can browse for an image while Side finds disks. The space shown is the largest unallocated region, separate from free space inside a volume. Windows queries the disk list once per refresh. Review checks the selected disk again and shows any required resize before confirmation. If the selected disk disappears, choose another disk explicitly.
 
 > [!WARNING]
 > **This preview writes the partition table. Use a disposable VM first.** Back up files and recovery keys to another device. A power loss, changing device or failed write can leave a partial partition. Stop and inspect the disk after any error. Never choose an installer’s whole-disk erase option on the disk that supplies the ISO. Use a different installation disk, or keep the source partition and the existing EFI system partition intact. Some installers require the entire source disk to be idle.
