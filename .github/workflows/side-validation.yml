@@ -1,7 +1,7 @@
 name: Side virtual disk validation
 on:
   push:
-    branches: [main, release/1.1.22]
+    branches: [main, release/1.1.22, release/side-0.2.0]
     paths:
       - 'Side/**'
       - '.github/workflows/side-validation.yml'

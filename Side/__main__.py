@@ -17,6 +17,8 @@ import zipfile
 
 WIN = os.name == 'nt'
 MIB = 1048576
+LINUX_DATA = '0fc63daf-8483-4772-8e79-3d69d8477de4'
+DISK_NAME = r'(sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)'
 BASIC = 'ebd0a0a2-b9e5-4433-87c0-68b6b72699c7'
 LABEL = 'FENTOYSIDE'
 MARKER = 'SIDE.ID'
@@ -124,7 +126,7 @@ def inspect(device):
     if WIN:
         require(re.fullmatch('[0-9]{1,5}', device), 'Enter a disk number, for example 0.')
         return windows('inspect', device=device)
-    require(re.fullmatch('/dev/(sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+|loop[0-9]+)', device)
+    require(re.fullmatch('/dev/(?:' + DISK_NAME + '|loop[0-9]+)', device)
             and stat.S_ISBLK(os.lstat(device).st_mode), 'Enter a whole disk such as /dev/nvme0n1.')
     node = Path('/sys/class/block') / Path(device).name
     require(not (node/'partition').exists() and (node/'ro').read_text().strip() == '0',
@@ -168,6 +170,81 @@ def check_node(device, p):
     return dev
 
 
+def available_disks(removal):
+    if WIN:
+        disks = windows('list')['disks']
+    else:
+        disks = []
+        for node in sorted(Path('/sys/class/block').iterdir()):
+            if not re.fullmatch(DISK_NAME, node.name) or '/usb' in str(node.resolve()):
+                continue
+            device = '/dev/' + node.name
+            try:
+                disks.append(dict(inspect(device), device=device))
+            except (OSError, ValueError):
+                continue
+    return [d for d in disks if (receipt_path(d).is_file() if removal
+            else d['slots'] > 0 and not receipt_path(d).exists())]
+
+
+def ext4_stats(dev):
+    require(run('blkid', '-p', '-s', 'TYPE', '-o', 'value', dev).strip() == b'ext4',
+            'Only an unmounted ext4 filesystem can be shrunk on Linux.')
+    info = dict(re.findall(rb'^([^:\n]+):\s*([^\n]+)', run('dumpe2fs', '-h', dev), re.M))
+    require(info.get(b'Block size') == b'4096' and info.get(b'Filesystem state') == b'clean',
+            'The ext4 filesystem must be clean and use 4 KiB blocks.')
+    return int(info[b'Block count']), int(info[b'Free blocks'])
+
+
+def linux_resize_plan(device, disk, size):
+    if not all(shutil.which(x) for x in ('dumpe2fs', 'e2fsck', 'resize2fs', 'blkid', 'parted')):
+        return None
+    choices = []
+    for p in disk['parts']:
+        target = (p['offset'] + p['size'] - size) // MIB * MIB - p['offset']
+        if (p['kind'] not in (LINUX_DATA, BASIC) or p['attrs'] or
+                p['offset'] % MIB or target < 1024*MIB):
+            continue
+        try:
+            dev = check_node(device, p)
+            blocks, free = ext4_stats(dev)
+            # Allow for metadata relocation and leave 1 GiB free in the filesystem.
+            if (blocks - free)*4096 + 1024*MIB > target - 16*MIB:
+                continue
+        except (OSError, ValueError, KeyError):
+            continue
+        choices.append(dict(guid=p['guid'], number=p['number'], target=target,
+                            label=dev, spare=target-(blocks-free)*4096))
+    return max(choices, key=lambda x: (x['spare'], -x['number']), default=None)
+
+
+def linux_resize(device, disk, size, choice):
+    require(linux_resize_plan(device, disk, size) == choice, 'Resize plan changed. Review it again.')
+    p = next(p for p in disk['parts'] if p['guid'] == choice['guid'])
+    dev = check_node(device, p)
+    target = choice['target']
+    end = p['offset'] + target
+    run('e2fsck', '-fn', dev)
+    require(inspect(device) == disk and check_node(device, p) == dev, 'Disk changed before resizing.')
+    blocks, _ = ext4_stats(dev)
+    # First ensure the filesystem fits inside the new partition, with room for rounding.
+    if blocks*4096 > target - 16*MIB:
+        run('resize2fs', dev, str((target-16*MIB)//4096))
+    run('e2fsck', '-fn', dev)
+    blocks, _ = ext4_stats(dev)
+    require(blocks*4096 <= target and inspect(device) == disk and check_node(device, p) == dev,
+            'Filesystem or disk changed. The partition boundary was left in place.')
+    run('parted', '---pretend-input-tty', device, 'unit', 'B', 'resizepart', p['number'],
+        str(end-1)+'B', input=b'Yes\n')
+    current = inspect(device)
+    resized = dict(p, size=target)
+    require(current['id'] == disk['id'] and
+            current['parts'] == [resized if x == p else x for x in disk['parts']],
+            'Unexpected layout after shrinking. Stopped before creating Side.')
+    dev = check_node(device, resized)
+    run('e2fsck', '-fn', dev)
+    return dict(current, start=end)
+
 def validate_iso(iso):
     require(iso and iso.is_file() and iso.suffix.lower() == '.iso', 'Choose a local .iso file.')
     size = iso.stat().st_size
@@ -200,6 +277,7 @@ def plan(device, iso, remove):
     d = inspect(device)
     d['device'] = device
     receipt = receipt_path(d)
+    resize = None
     if remove:
         require(receipt.is_file() and not receipt.is_symlink(),
                 'No local Side receipt. Restore your saved receipt before removal.')
@@ -213,10 +291,27 @@ def plan(device, iso, remove):
         require(not receipt.exists() and not any(p['name'] == LABEL for p in d['parts']),
                 'Side already exists or a receipt is present. Inspect before continuing.')
         size = max(512, (validate_iso(iso)+MIB-1)//MIB + 96) * MIB
-        require(d['slots'] and d['free'] >= size, 'Need {} MiB contiguous unallocated space and a free GPT slot.'.format(size//MIB))
+        require(d['slots'] > 0, 'No free GPT partition slots.')
         entry = dict(size=size, disk=d['id'], nonce=uuid.uuid4().hex)
-        title = 'Create {} MiB FAT32 in unallocated space for {}.'.format(size//MIB, iso.name)
-    phrase = ('DELETE ' if remove else 'CREATE ') + d['id'][-8:]
+        title = 'Create a {} MiB boot partition for {}.'.format(size//MIB, iso.name)
+        if d['free'] >= size:
+            title += '\nUse existing unallocated space.'
+        else:
+            if WIN:
+                resize = windows('plan_resize', device=device, before=d, size=size)['resize']
+            else:
+                resize = linux_resize_plan(device, d, size)
+            require(resize, 'No volume can safely free {} MiB. Choose another disk or create unallocated space.'.format(size//MIB))
+            d['resize'] = resize
+            old = next(p for p in d['parts'] if p['guid'] == resize['guid'])
+            title += '\nShrink {} from {:.2f} GiB to {:.2f} GiB.'.format(
+                resize['label'], old['size']/(1024*MIB), resize['target']/(1024*MIB))
+    verb = 'DELETE' if remove else ('RESIZE' if resize else 'CREATE')
+    phrase = verb + ' ' + d['id'][-8:]
+    if resize:
+        # Bind a CLI approval to the previewed disk, source partition and exact size.
+        approved = [resize['guid'], resize['target'], entry['size']]
+        phrase += '-' + hashlib.sha256(json.dumps(approved).encode()).hexdigest()[:8]
     return d, entry, phrase, identity(d) + '\n' + title + '\nReceipt: ' + str(receipt)
 
 
@@ -276,13 +371,16 @@ def execute(d, entry, iso, remove, typed, phrase):
     require(efi[:2] == b'MZ' and len(efi) > 102400, 'Invalid EFI resource.')
     receipt.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     require(not receipt.parent.is_symlink() and not receipt.exists(), 'Check receipt storage.')
+    resize = d.get('resize')
     if WIN:
-        result = windows('create', device=device, before=current, size=entry['size'])
+        result = windows('create', device=device, before=current, size=entry['size'], resize=resize)
         entry.update(guid=result['guid'], offset=result['offset'])
         root = Path(result['drive'] + ':\\')
         partition(inspect(device), entry)
     else:
-        dev = linux_create(device, d, entry)
+        if resize:
+            current = linux_resize(device, current, entry['size'], resize)
+        dev = linux_create(device, current, entry)
     saved = json.dumps(entry, sort_keys=True).encode()
     with receipt.open('xb') as f:
         f.write(saved)
@@ -376,11 +474,12 @@ def gui(removal=False):
     label('x64 UEFI  ·  GPT disk  ·  Secure Boot off  ·  Administrator access')
     label('Back up your data and recovery keys first. Partition changes can cause data loss. '
           'Do not erase the source disk from the installer.', 10, '#934817')
-    label('Windows disk number' if WIN else 'Whole disk device', bold=True)
-    disk = ttk.Entry(body, width=50, font=(font, 11))
-    disk.pack(fill='x', pady=4)
-    label('Check Disk Management for the disk number.' if WIN else
-          'Check lsblk first. Example: /dev/nvme0n1', 9)
+    label('Installation disk', bold=True)
+    devices = []
+    disk_row = tk.Frame(body, bg='#f2f7f3')
+    disk_row.pack(fill='x', pady=(0, 4))
+    disk = ttk.Combobox(disk_row, state='readonly', width=49, font=(font, 10))
+    disk.pack(side='left', fill='x', expand=True)
     iso = tk.StringVar()
     if not removal:
         label('Linux live ISO  ·  under 4 GiB', bold=True)
@@ -392,13 +491,56 @@ def gui(removal=False):
             if path:
                 iso.set(path)
         ttk.Button(row, text='Browse…', command=browse).pack(side='right', padx=(6, 0))
-        label('Uses unallocated space. No shrinking or boot order changes. '
-              'The firmware must support Boot from file.', 9)
+        label('Side uses unallocated space first. It offers to shrink a supported volume if needed.', 9)
     else:
         label('Only the partition matching your saved Side receipt can be removed. '
               'Start from a different operating system and close all files on the partition.')
-    status = label('Review the disk and size before confirming.', 10)
+    status = label('Looking for disks…', 10)
     q = queue.Queue()
+
+    def refresh():
+        primary.config(state='disabled')
+        refresh_button.config(state='disabled')
+        selected = disk.current()
+        old_id = devices[selected]['id'] if selected >= 0 else None
+        disk.set('')
+        disk.config(values=())
+        status.config(text='Looking for disks…')
+
+        def scan():
+            try:
+                q.put((True, available_disks(removal)))
+            except (OSError, ValueError) as exc:
+                q.put((False, str(exc)))
+
+        def finish():
+            if q.empty():
+                app.after(100, finish)
+                return
+            ok, result = q.get()
+            refresh_button.config(state='normal')
+            if not ok:
+                status.config(text=result)
+                return
+            devices[:] = result
+            disk.config(values=['{} · {} · {:.1f} GiB · {:.1f} GiB free for new partitions'.format(
+                d['model'], ('Disk ' if WIN else '')+d['device'],
+                d['size']/(1024*MIB), d['free']/(1024*MIB)) for d in devices])
+            match = next((i for i, d in enumerate(devices) if d['id'] == old_id), None)
+            if match is not None:
+                disk.current(match)
+            elif len(devices) == 1:
+                disk.current(0)
+            primary.config(state='normal' if devices else 'disabled')
+            status.config(text='Select a disk and review the changes.' if devices
+                          else 'No eligible disks found. Check administrator access and refresh.')
+
+        threading.Thread(target=scan, daemon=True).start()
+        finish()
+
+    refresh_button = ttk.Button(disk_row, text='Refresh', command=refresh)
+    refresh_button.pack(side='right', padx=(6, 0))
+
 
     def switch_mode():
         app.destroy()
@@ -416,15 +558,25 @@ def gui(removal=False):
         app.protocol('WM_DELETE_WINDOW', app.destroy)
         primary.config(state='normal')
         alternate.config(state='normal')
+        refresh_button.config(state='normal')
         status.config(text='Complete' if ok else 'Stopped. Check the disk before retrying.')
         (messagebox.showinfo if ok else messagebox.showerror)('Fentoy Side', text)
 
     def review():
         try:
             path = None if removal else Path(iso.get())
-            d, entry, phrase, title = plan(disk.get().strip(), path, removal)
-            typed = simpledialog.askstring('Confirm partition change',
-                title + '\n\nBack up your data first. Type ' + phrase + ' to continue.', parent=app)
+            require(disk.current() >= 0, 'Select an installation disk.')
+            selected = devices[disk.current()]
+            d, entry, phrase, title = plan(selected['device'], path, removal)
+            require(d['id'] == selected['id'], 'Disk changed. Refresh the disk list.')
+            if not removal and not d.get('resize'):
+                if not messagebox.askokcancel('Create boot partition', title, parent=app):
+                    status.config(text='Cancelled. No changes made.')
+                    return
+                typed = phrase
+            else:
+                typed = simpledialog.askstring('Confirm partition change',
+                    title + '\n\nBack up your data first. Type ' + phrase + ' to continue.', parent=app)
             if typed != phrase:
                 status.config(text='Cancelled. No changes made.')
                 return
@@ -439,6 +591,7 @@ def gui(removal=False):
         app.protocol('WM_DELETE_WINDOW', lambda: None)
         primary.config(state='disabled')
         alternate.config(state='disabled')
+        refresh_button.config(state='disabled')
         status.config(text='Working… Leave the disk connected until verification finishes.')
         threading.Thread(target=apply_change).start()
         poll()
@@ -447,6 +600,7 @@ def gui(removal=False):
                         font=(font, 11, 'bold'), fg='white', bg='#883722' if removal else '#12633e',
                         relief='flat', padx=18, pady=9, command=review)
     primary.pack(fill='x', pady=(8, 0))
+    refresh()
     app.mainloop()
 
 

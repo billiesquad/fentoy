@@ -5,12 +5,13 @@ $ProgressPreference = 'SilentlyContinue'
 $req = ConvertFrom-Json -InputObject $env:SIDE_REQUEST
 $number = [int]$req.device
 $basic = 'ebd0a0a2-b9e5-4433-87c0-68b6b72699c7'
+function Test-SideDisk($disk) {
+    return ($disk.PartitionStyle -eq 'GPT' -and !$disk.IsOffline -and !$disk.IsReadOnly -and
+        $disk.HealthStatus -eq 'Healthy' -and $disk.Guid -and $disk.BusType -notin @('USB','Spaces','iSCSI'))
+}
 function Get-SideDisk {
     $disk = Get-Disk -Number $number
-    if ($disk.PartitionStyle -ne 'GPT' -or $disk.IsOffline -or $disk.IsReadOnly -or
-        $disk.HealthStatus -ne 'Healthy' -or !$disk.Guid -or $disk.BusType -in @('USB','Spaces','iSCSI')) {
-        throw 'Use an online, healthy GPT disk on this PC.'
-    }
+    if (!(Test-SideDisk $disk)) { throw 'Use an online, healthy GPT disk on this PC.' }
     $parts = @(Get-Partition -DiskNumber $number | Sort-Object PartitionNumber | ForEach-Object {
         [ordered]@{
             number = $_.PartitionNumber
@@ -55,22 +56,95 @@ function Test-SideVolume($part) {
         throw 'Expected a healthy FENTOYSIDE volume with its own drive letter.'
     }
 }
+function Assert-Snapshot($snap, $before) {
+    if ($snap.id -ne $before.id -or
+        ($snap.parts | ConvertTo-Json -Compress) -cne ($before.parts | ConvertTo-Json -Compress)) {
+        throw 'Disk layout changed. Start over.'
+    }
+}
+function Find-ShrinkVolume($snap, [long]$size) {
+    if ($snap.free -ge $size) { return }
+    # Suspended protection can still mean encrypted data.
+    try {
+        $encrypted = @(Get-CimInstance -Namespace root/CIMV2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume)
+    } catch { return }
+    $choices = foreach ($record in $snap.parts) {
+        if ($record.kind -ne $basic) { continue }
+        $part = Get-Partition -DiskNumber $number -PartitionNumber $record.number
+        if (([guid]$part.Guid).ToString() -ne $record.guid -or
+            $part.IsSystem -or $part.IsHidden -or $part.IsReadOnly -or $part.IsOffline -or
+            !$part.DriveLetter -or ($part.AccessPaths | Where-Object { $_ -match '^[A-Za-z]:\\.' })) {
+            continue
+        }
+        try {
+            $vol = $part | Get-Volume
+            if ($vol.FileSystem -ne 'NTFS' -or $vol.HealthStatus -ne 'Healthy' -or
+                $vol.SizeRemaining -lt $size + 1024MB -or $part.Offset % 1MB) { continue }
+            $letter = [string]$part.DriveLetter + ':'
+            $match = @($encrypted | Where-Object DriveLetter -eq $letter)
+            if ($match.Count -ne 1) { continue }
+            $status = Invoke-CimMethod -InputObject $match[0] -MethodName GetConversionStatus
+            if ($status.ReturnValue -ne 0 -or $status.ConversionStatus -ne 0) { continue }
+            $limits = Get-PartitionSupportedSize -DiskNumber $number -PartitionNumber $record.number
+            $target = [long]([Math]::Floor(($part.Size - $size)/1MB)*1MB)
+            if ($target -lt ($limits.SizeMin + 16MB)) { continue }
+            [ordered]@{ guid=$record.guid; number=$record.number; target=$target
+                label=($letter + ' ' + $vol.FileSystemLabel).Trim(); boot=[bool]$part.IsBoot
+                spare=($target-$limits.SizeMin) }
+        } catch { continue }
+    }
+    $choices | Sort-Object { $_.boot }, @{Expression={$_.spare}; Descending=$true}, { $_.number } |
+        Select-Object -First 1
+}
 function Invoke-SideOperation {
+    if ($req.action -eq 'list') {
+        $disks = @(foreach ($disk in (Get-Disk | Sort-Object Number)) {
+            if (!(Test-SideDisk $disk)) { continue }
+            try {
+                $number = $disk.Number
+                $item = Get-SideDisk
+                $item.device = [string]$number
+                $item
+            } catch { continue }
+        })
+        return @{disks=$disks}
+    }
     $snap = Get-SideDisk
     switch ($req.action) {
         'inspect' { return $snap }
+        'plan_resize' {
+            Assert-Snapshot $snap $req.before
+            return @{resize=(Find-ShrinkVolume $snap $req.size)}
+        }
         'create' {
-            if ($snap.id -ne $req.before.id -or $snap.free -lt $req.size -or
-                $req.size -lt 512MB -or $req.size -gt 32GB -or
-                ($snap.parts | ConvertTo-Json -Compress) -cne ($req.before.parts | ConvertTo-Json -Compress)) {
-                throw 'Disk layout changed. Start over.'
+            Assert-Snapshot $snap $req.before
+            if ($req.size -lt 512MB -or $req.size -gt 32GB -or !$snap.slots) {
+                throw 'Invalid Side partition size or no free GPT slots.'
             }
             if (Get-Volume -FileSystemLabel 'FENTOYSIDE' -ErrorAction SilentlyContinue) {
                 throw 'A Side volume is already present.'
             }
-            $new = New-Partition -DiskNumber $number -Size $req.size -GptType "{$basic}" -AssignDriveLetter
+            $placement = @{}
+            if ($req.resize) {
+                $choice = Find-ShrinkVolume $snap $req.size
+                if (!$choice -or $choice.guid -ne $req.resize.guid -or
+                    $choice.target -ne $req.resize.target -or $choice.label -ne $req.resize.label) {
+                    throw 'Resize plan changed. Review it again.'
+                }
+                Assert-Snapshot (Get-SideDisk) $snap
+                $old = $snap.parts | Where-Object guid -eq $choice.guid
+                Resize-Partition -DiskNumber $number -PartitionNumber $choice.number -Size $choice.target
+                $after = Get-SideDisk
+                $old.size = $choice.target
+                Assert-Snapshot $after $snap
+                $snap = $after
+                $placement.Offset = $old.offset + $old.size
+            } elseif ($snap.free -lt $req.size) {
+                throw 'Unallocated space changed. Review the disk again.'
+            }
+            $new = New-Partition -DiskNumber $number -Size $req.size -GptType "{$basic}" -AssignDriveLetter @placement
             $id = ([guid]$new.Guid).ToString()
-            if (!$id -or $id -in $snap.parts.guid -or $new.Size -ne $req.size) {
+            if (!$id -or $id -in $snap.parts.guid -or $new.Size -ne $req.size -or ($placement.Count -and $new.Offset -ne $placement.Offset)) {
                 throw 'New partition identity check failed. Stopped before formatting.'
             }
             foreach ($old in $snap.parts) {
