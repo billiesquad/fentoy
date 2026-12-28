@@ -28,7 +28,7 @@ The downloads above are the standard green edition. [Raye Linux edition](https:/
 
 [![Raye Linux edition boot menu in QEMU](DOC/screenshots/raye-menu.png)](https://github.com/billiesquad/fentoy/releases/tag/1.1.22-raye)
 
-**No USB available?** [Fentoy Side](Side/README.md) is a [separate Windows and Linux preview](https://github.com/billiesquad/fentoy/releases/tag/side-0.2.0) for one live ISO under 4 GiB. Choose a disk in the app. It can use unallocated GPT space or make room by shrinking supported NTFS and ext4 volumes. Boot requires x64 UEFI and a firmware file picker. Read the precautions and **save the removal receipt outside the disk** before reinstalling. The [Windows](Side/Remove-FentoySide.ps1) and [Linux](Side/remove-fentoy-side.sh) removal scripts are included in the Side archives.
+**No USB available?** [Fentoy Side](Side/README.md) is a [separate Windows and Linux preview](https://github.com/billiesquad/fentoy/releases/tag/side-0.2.1) for one live ISO under 4 GiB. Choose a disk in the app. It can use unallocated GPT space or make room by shrinking supported NTFS and ext4 volumes. Boot requires x64 UEFI and a firmware file picker. Read the precautions and **save the removal receipt outside the disk** before reinstalling. The [Windows](Side/Remove-FentoySide.ps1) and [Linux](Side/remove-fentoy-side.sh) removal scripts are included in the Side archives.
 
 ## Get started
 

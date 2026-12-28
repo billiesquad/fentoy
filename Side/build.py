@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copyfile(here / name, staging / name)
     shutil.copyfile(Path(sys.argv[2]) if len(sys.argv) > 2 else here / 'side.efi', staging / 'side.efi')
     if sys.platform == 'win32' and '--linux' not in sys.argv:
-        cmd = [sys.executable, '-m', 'PyInstaller', '--onefile', '--windowed', '--noupx',
+        cmd = [sys.executable, '-m', 'PyInstaller', '--onefile', '--windowed', '--uac-admin', '--noupx',
                '--distpath', str(destination), '--name', 'FentoySide',
                '--icon', str(here.parent / 'Fentoy2Disk/Fentoy2Disk/Res/fentoy.ico')]
         for name in ['menu.cfg', 'side.efi', 'storage.ps1']:

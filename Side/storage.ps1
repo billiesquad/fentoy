@@ -62,36 +62,60 @@ function Assert-Snapshot($snap, $before) {
         throw 'Disk layout changed. Start over.'
     }
 }
-function Find-ShrinkVolume($snap, [long]$size) {
+function Find-ShrinkVolume($snap, [long]$size, $reasons) {
     if ($snap.free -ge $size) { return }
     # Suspended protection can still mean encrypted data.
     try {
         $encrypted = @(Get-CimInstance -Namespace root/CIMV2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume)
-    } catch { return }
+    } catch {
+        $reasons.Add("Windows could not check BitLocker status. $($_.Exception.Message)")
+        return
+    }
     $choices = foreach ($record in $snap.parts) {
         if ($record.kind -ne $basic) { continue }
         $part = Get-Partition -DiskNumber $number -PartitionNumber $record.number
         if (([guid]$part.Guid).ToString() -ne $record.guid -or
             $part.IsSystem -or $part.IsHidden -or $part.IsReadOnly -or $part.IsOffline -or
             !$part.DriveLetter -or ($part.AccessPaths | Where-Object { $_ -match '^[A-Za-z]:\\.' })) {
+            $reasons.Add("Partition $($record.number) is protected or lacks a dedicated drive letter.")
             continue
         }
+        $letter = [string]$part.DriveLetter + ':'
         try {
             $vol = $part | Get-Volume
-            if ($vol.FileSystem -ne 'NTFS' -or $vol.HealthStatus -ne 'Healthy' -or
-                $vol.SizeRemaining -lt $size + 1024MB -or $part.Offset % 1MB) { continue }
-            $letter = [string]$part.DriveLetter + ':'
+            if ($vol.FileSystem -ne 'NTFS' -or $vol.HealthStatus -ne 'Healthy') {
+                $reasons.Add("$letter requires healthy NTFS. Found $($vol.FileSystem) ($($vol.HealthStatus)).")
+                continue
+            }
+            if ($vol.SizeRemaining -lt $size + 1024MB) {
+                $reasons.Add("$letter needs $($size/1MB) MiB plus 1 GiB of free space to keep after resizing.")
+                continue
+            }
+            if ($part.Offset % 1MB) {
+                $reasons.Add("$letter has an unsupported partition alignment.")
+                continue
+            }
             $match = @($encrypted | Where-Object DriveLetter -eq $letter)
-            if ($match.Count -ne 1) { continue }
+            if ($match.Count -ne 1) {
+                $reasons.Add("$letter Windows could not verify BitLocker status.")
+                continue
+            }
             $status = Invoke-CimMethod -InputObject $match[0] -MethodName GetConversionStatus
-            if ($status.ReturnValue -ne 0 -or $status.ConversionStatus -ne 0) { continue }
+            if ($status.ReturnValue -ne 0 -or $status.ConversionStatus -ne 0) {
+                $reasons.Add("$letter requires a confirmed fully decrypted volume.")
+                continue
+            }
             $limits = Get-PartitionSupportedSize -DiskNumber $number -PartitionNumber $record.number
             $target = [long]([Math]::Floor(($part.Size - $size)/1MB)*1MB)
-            if ($target -lt ($limits.SizeMin + 16MB)) { continue }
+            if ($target -lt ($limits.SizeMin + 16MB)) {
+                $limit = [math]::Max(0, [math]::Floor(($part.Size-$limits.SizeMin)/1MB)-16)
+                $reasons.Add("$letter Windows permits $limit MiB of shrink space after the safety margin.")
+                continue
+            }
             [ordered]@{ guid=$record.guid; number=$record.number; target=$target
                 label=($letter + ' ' + $vol.FileSystemLabel).Trim(); boot=[bool]$part.IsBoot
                 spare=($target-$limits.SizeMin) }
-        } catch { continue }
+        } catch { $reasons.Add("$letter $($_.Exception.Message)") }
     }
     $choices | Sort-Object { $_.boot }, @{Expression={$_.spare}; Descending=$true}, { $_.number } |
         Select-Object -First 1
@@ -110,11 +134,13 @@ function Invoke-SideOperation {
         return @{disks=$disks}
     }
     $snap = Get-SideDisk
+    $reasons = [Collections.Generic.List[string]]::new()
     switch ($req.action) {
         'inspect' { return $snap }
         'plan_resize' {
             Assert-Snapshot $snap $req.before
-            return @{resize=(Find-ShrinkVolume $snap $req.size)}
+            $choice = Find-ShrinkVolume $snap $req.size $reasons
+            return @{resize=$choice; reasons=$reasons.ToArray()}
         }
         'create' {
             Assert-Snapshot $snap $req.before
@@ -126,7 +152,7 @@ function Invoke-SideOperation {
             }
             $placement = @{}
             if ($req.resize) {
-                $choice = Find-ShrinkVolume $snap $req.size
+                $choice = Find-ShrinkVolume $snap $req.size $reasons
                 if (!$choice -or $choice.guid -ne $req.resize.guid -or
                     $choice.target -ne $req.resize.target -or $choice.label -ne $req.resize.label) {
                     throw 'Resize plan changed. Review it again.'

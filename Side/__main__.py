@@ -251,7 +251,12 @@ def validate_iso(iso):
     require(0 < size < 2**32, 'FAT32 requires an ISO smaller than 4 GiB.')
     with iso.open('rb') as f:
         f.seek(32769)
-        require(f.read(5) == b'CD001', 'This file has no ISO 9660 volume descriptor.')
+        descriptor = f.read(2047)
+        require(descriptor[:5] == b'CD001', 'Choose an ISO 9660 Linux live image.')
+        require(b'templeos' not in descriptor.lower(),
+                'TempleOS needs a legacy BIOS and an IDE CD drive. In a virtual machine, '
+                'select BIOS and attach this ISO as an IDE CD. Side boots UEFI Linux images. '
+                'No partition changes were made.')
     return size
 
 
@@ -274,6 +279,8 @@ def identity(d):
 
 
 def plan(device, iso, remove):
+    if not remove:
+        iso_size = validate_iso(iso)
     d = inspect(device)
     d['device'] = device
     receipt = receipt_path(d)
@@ -290,7 +297,7 @@ def plan(device, iso, remove):
     else:
         require(not receipt.exists() and not any(p['name'] == LABEL for p in d['parts']),
                 'Side already exists or a receipt is present. Inspect before continuing.')
-        size = max(512, (validate_iso(iso)+MIB-1)//MIB + 96) * MIB
+        size = max(512, (iso_size+MIB-1)//MIB + 96) * MIB
         require(d['slots'] > 0, 'No free GPT partition slots.')
         entry = dict(size=size, disk=d['id'], nonce=uuid.uuid4().hex)
         title = 'Create a {} MiB boot partition for {}.'.format(size//MIB, iso.name)
@@ -298,7 +305,11 @@ def plan(device, iso, remove):
             title += '\nUse existing unallocated space.'
         else:
             if WIN:
-                resize = windows('plan_resize', device=device, before=d, size=size)['resize']
+                report = windows('plan_resize', device=device, before=d, size=size)
+                resize = report['resize']
+                if not resize:
+                    reason = '\n'.join(report['reasons']) or 'No basic NTFS volume found.'
+                    raise ValueError('Side needs {} MiB on Disk {}.\n\n{}'.format(size//MIB, device, reason))
             else:
                 resize = linux_resize_plan(device, d, size)
             require(resize, 'No volume can safely free {} MiB. Choose another disk or create unallocated space.'.format(size//MIB))
@@ -456,7 +467,7 @@ def gui(removal=False):
         import ctypes
         ctypes.windll.user32.SetProcessDPIAware()
     app = tk.Tk()
-    app.title('Fentoy Side  ·  Preview')
+    app.title('Fentoy Side 0.2.1')
     app.resizable(False, False)
     app.configure(bg='#f2f7f3')
     body = tk.Frame(app, bg='#f2f7f3', padx=26, pady=20)
@@ -474,7 +485,7 @@ def gui(removal=False):
     label('x64 UEFI  ·  GPT disk  ·  Secure Boot off  ·  Administrator access')
     label('Back up your data and recovery keys first. Partition changes can cause data loss. '
           'Do not erase the source disk from the installer.', 10, '#934817')
-    label('Installation disk', bold=True)
+    label('Disk for the boot partition', bold=True)
     devices = []
     disk_row = tk.Frame(body, bg='#f2f7f3')
     disk_row.pack(fill='x', pady=(0, 4))
@@ -491,7 +502,7 @@ def gui(removal=False):
             if path:
                 iso.set(path)
         ttk.Button(row, text='Browse…', command=browse).pack(side='right', padx=(6, 0))
-        label('Side uses unallocated space first. It offers to shrink a supported volume if needed.', 9)
+        label('Side calculates the space needed and shows you any resize before creating the partition.', 9)
     else:
         label('Only the partition matching your saved Side receipt can be removed. '
               'Start from a different operating system and close all files on the partition.')
@@ -569,8 +580,9 @@ def gui(removal=False):
             selected = devices[disk.current()]
             d, entry, phrase, title = plan(selected['device'], path, removal)
             require(d['id'] == selected['id'], 'Disk changed. Refresh the disk list.')
-            if not removal and not d.get('resize'):
-                if not messagebox.askokcancel('Create boot partition', title, parent=app):
+            if not removal:
+                action = 'Shrink volume and create partition' if d.get('resize') else 'Create boot partition'
+                if not messagebox.askokcancel(action, title, parent=app, default='cancel', icon='warning'):
                     status.config(text='Cancelled. No changes made.')
                     return
                 typed = phrase
@@ -592,7 +604,7 @@ def gui(removal=False):
         primary.config(state='disabled')
         alternate.config(state='disabled')
         refresh_button.config(state='disabled')
-        status.config(text='Working… Leave the disk connected until verification finishes.')
+        status.config(text='Working… Keep the PC on until verification finishes.')
         threading.Thread(target=apply_change).start()
         poll()
 

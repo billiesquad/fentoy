@@ -1,6 +1,6 @@
-# Fentoy Side 0.2 · No-USB preview
+# Fentoy Side 0.2.1 · No-USB preview
 
-[Windows and Linux downloads](https://github.com/billiesquad/fentoy/releases/tag/side-0.2.0) · [Windows removal script](Remove-FentoySide.ps1) · [Linux removal script](remove-fentoy-side.sh)
+[Windows and Linux downloads](https://github.com/billiesquad/fentoy/releases/tag/side-0.2.1) · [Windows removal script](Remove-FentoySide.ps1) · [Linux removal script](remove-fentoy-side.sh)
 
 Boot one Linux live ISO from a new FAT32 partition on an internal GPT disk. Choose an ISO and a disk in the app. Side uses unallocated space when available and can shorten a supported volume to make room. It keeps existing partition starts and boot order.
 
@@ -12,14 +12,14 @@ Boot one Linux live ISO from a new FAT32 partition on an internal GPT disk. Choo
 - An x64 UEFI PC with Secure Boot off and a firmware file picker that can browse ordinary internal FAT32 partitions. Some firmware shows only EFI system partitions. Check before creating anything. There is no automatic firmware entry.
 - An existing, healthy, writable internal GPT disk with a free partition slot. Side reserves at least 512 MiB or the ISO size rounded up plus 96 MiB, whichever is larger. Allow 3.2 GiB for Raye 3.0.1.
 - If the disk lacks enough unallocated space, Windows can shrink a healthy, fully decrypted NTFS volume within the limits reported by Windows. On Linux, boot a live environment and leave the target ext4 volume unmounted. It must be clean and use 4 KiB filesystem blocks. Install e2fsprogs for resizing. Encrypted volumes, mounted Linux volumes and unsupported filesystems require space prepared separately.
-- One local ISO smaller than 4 GiB. Keep its publisher filename. Raye Linux 3.0.1 amd64 and the Fentoy LiveCD have direct boot paths. Other Linux live images can use GRUB loopback.cfg, Casper or Debian live layouts if their initramfs can rediscover the ISO. Windows is supported as a host. Windows installer ISOs, legacy BIOS, Secure Boot and arbitrary disc images are outside this preview.
+- One local ISO smaller than 4 GiB. Keep its publisher filename. Raye Linux 3.0.1 amd64 and the Fentoy LiveCD have direct boot paths. Other Linux live images can use GRUB loopback.cfg, Casper or Debian live layouts if their initramfs can rediscover the ISO. TempleOS requires a legacy BIOS virtual machine with an IDE CD drive. Side cannot boot that image. Windows is supported as a host. Windows installer ISOs, legacy BIOS, Secure Boot and arbitrary disc images are outside this preview.
 - Windows x64 requires Windows PowerShell and the Storage module. Linux requires Python 3.6+, util-linux, GNU Parted, dosfstools and mtools. The optional Linux file picker uses Tk. Run from a trusted local folder.
 
 ## Create and boot
 
 1. Verify the archive using sha256.txt. Verify your ISO against its publisher. The exact filename `raye-3.0.1-amd64.iso` also triggers the pinned SHA-256 check before partition creation.
-2. Run **FentoySide.exe** as administrator on Windows. On Linux run `sudo ./FentoySide`. Use the CLI below if the desktop session blocks privileged graphical apps.
-3. Choose the disk from the list, browse to the ISO and select **Review partition**. Verify the disk, new partition size and any proposed shrink. If a volume needs to shrink, type the confirmation shown. Side verifies the copy before displaying boot instructions.
+2. Open **FentoySide.exe** and approve the Windows administrator prompt. On Linux run `sudo ./FentoySide`. Use the CLI below if the desktop session blocks privileged graphical apps.
+3. Choose the disk from the list, browse to the ISO and select **Review partition**. Verify the disk, new partition size and any proposed shrink. Confirm the proposed change to run the resize and creation automatically. Side verifies the copy before displaying boot instructions.
 4. **Save the receipt outside this PC before reinstalling.** Copy the indicated JSON file from `%LOCALAPPDATA%\FentoySide` or `/var/lib/FentoySide`. It identifies the original disk, partition, byte range and a random marker. Keep it separate from the Side partition.
 5. Restart into UEFI and choose **Boot from file** on **FENTOYSIDE**. Open `EFI/BOOT/BOOTX64.EFI` and choose **Start live ISO**. Raye opens a nonpersistent trial session. **Safe graphics** adds `nomodeset` for supported images. You can later replace `/ISO/boot.iso` manually while running from another disk. Verify the replacement first and keep the path and file size limit.
 
