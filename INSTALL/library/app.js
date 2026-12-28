@@ -39,7 +39,8 @@ function tone(item) {
 function setReference(item, text) {
   const value = text.trim().toLowerCase();
   item.expected = /^[0-9a-f]{64}$/.test(value) ? value : '';
-  item.invalid = !item.expected;
+  item.invalid = !item.expected || !!(item.pin && value !== item.pin);
+  if (item.pin) item.expected = item.pin;
 }
 async function readReference(file) {
   if (file.size > 16384) return '';
@@ -70,6 +71,8 @@ async function addFiles(files) {
           forgetDigest(images.get(key));
         }
         const item = { file, key, expected: '', invalid: false };
+        item.pin = imageCatalog.find(x => x.url.endsWith('/' + file.name))?.sha256;
+        if (item.pin) item.expected = item.pin;
         if (references.has(key)) setReference(item, references.get(key));
         images.set(key, item);
         if (!selected || selected.key === key) selected = item;
@@ -159,6 +162,10 @@ function details() {
   input.spellcheck = false;
   input.disabled = !!active;
   input.value = item.expected;
+  if (item.pin) {
+    input.readOnly = true;
+    label.textContent = item.invalid ? 'Checksum conflicts with catalog' : 'Catalog SHA-256';
+  }
   const note = element('p', '');
   const feedback = () => {
     note.className = tone(item) || 'note';
@@ -211,7 +218,7 @@ function render() {
   byId('empty').hidden = !!images.size;
   byId('clear').hidden = !images.size && !references.size;
   byId('progress').hidden = !active;
-  for (const id of ['add','folder','clear','batch']) byId(id).disabled = !!active;
+  for (const id of ['add','folder','clear','batch','health']) byId(id).disabled = !!active;
   list();
   details();
 }
@@ -223,6 +230,13 @@ function updateStatus(item) {
 }
 function finish() {
   if (!active) return;
+  if (active.health && active.health.every(it => it.digest || it.error)) {
+    const group = active.health;
+    const good = group.filter(it => it.digest && !it.invalid && it.digest === it.expected).length;
+    const bad = group.filter(it => it.error || it.invalid || (it.expected && it.digest !== it.expected)).length;
+    byId('notice').textContent = 'USB folder · ' + good + ' verified · ' + bad + ' need attention · ' +
+      (group.length - good - bad) + ' without a reference';
+  }
   active.worker.terminate();
   URL.revokeObjectURL(active.url);
   active = undefined;
@@ -245,7 +259,7 @@ function start(queue) {
     const item = queue[index];
     forgetDigest(item);
     item.error = false;
-    active = {item, worker, url};
+    active = {item, worker, url, health:active?.health};
     byId('task').textContent = (index + 1) + ' of ' + queue.length + ' · ' + item.key;
     byId('meter').value = 0;
     if (!index) render();

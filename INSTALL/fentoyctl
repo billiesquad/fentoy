@@ -272,6 +272,10 @@ Configuration
 
 Help & diagnostics
   verify FILE [SHA256]    Check against a digest or FILE.sha256 without root
+  health PATH [--efi DIR] Read mounted files, verify checksums and test x64 boot files
+  doctor --root PATH      Diagnose an offline Linux installation (read-only)
+  catalog                 List pinned ISO releases and publisher links
+  fetch IMAGE DIRECTORY   Resume and verify a catalog download using aria2c
   doctor                  Check environment, package files and tools
   diag [-o <file>]        Collect a detailed diagnostic report
   self-update [options]   Update this package from GitHub releases
@@ -281,7 +285,7 @@ Help & diagnostics
 
 Self-update options
   --check                 Only check whether a newer version exists
-  --tag <tag>             Target a specific release tag (e.g. v1.1.20)
+  --tag <tag>             Target a specific release tag (e.g. 1.1.22)
   --repo <owner/repo>     GitHub repository (default: billiesquad/fentoy)
   --force                 Re-install even if the version is the same
   --dry-run               Show the download that would be used
@@ -1369,7 +1373,18 @@ load_config
 cmd="$1"
 shift
 
+if [ "$cmd" = doctor ] && [ "$1" = --root ]; then
+    shift
+    cmd=rescue
+fi
 case "$cmd" in
+    health|rescue|catalog|fetch)
+        [ "$DRY_RUN" = 0 ] || { err "For a preview, use catalog or --help."; exit 2; }
+        command -v python3 >/dev/null || { err "Install Python 3 for this command."; exit 2; }
+        [ "$JSON" = 0 ] || set -- "$@" --json
+        cd "$CALLER_DIR" || exit 2
+        exec python3 "$SELF_DIR/fentoy-tools.py" "$cmd" "$@"
+        ;;
     install)       cmd_device install "$@" ;;
     force-install|reinstall) cmd_device force-install "$@" ;;
     update|upgrade) cmd_device update "$@" ;;
@@ -1379,7 +1394,12 @@ case "$cmd" in
     doctor|check)  cmd_doctor "$@" ;;
     diag|diagnose) cmd_diag "$@" ;;
     config)        cmd_config "$@" ;;
-    self-update|selfupdate|update-self) cmd_self_update "$@" ;;
+    self-update|selfupdate|update-self)
+        if [ -f "$SELF_DIR/library/raye-mark.png" ]; then
+            err "Download the Raye edition from the release list to keep your theme."
+            exit 2
+        fi
+        cmd_self_update "$@" ;;
     webui|web)     open_native FentoyWeb.sh "$@" ;;
     plugson|config-ui) open_native FentoyPlugson.sh "$@" ;;
     vlnk)          open_native FentoyVlnk.sh "$@" ;;

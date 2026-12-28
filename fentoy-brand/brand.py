@@ -421,7 +421,7 @@ def save_theme_slices(out_dir):
 
 THEME_TXT = '''fentoy_left_top_color: "@85%@89%@#c9ffe3@"
 # fentoy boot theme (green rebrand of the GRUB2 theme)
-desktop-image: "background.png"
+desktop-image: "background.jpg"
 title-text: " "
 title-color: "#86efac"
 message-color: "#d1fae5"
@@ -608,6 +608,7 @@ def build_edition():
     print(f"[{edition}] boot background ...")
     bg = boot_background()
     bg.save(os.path.join(out, "background.png"), optimize=True)
+    bg.convert("RGB").save(os.path.join(out, "background.jpg"), quality=90, optimize=True)
 
     print(f"[{edition}] theme slices ...")
     save_theme_slices(theme)

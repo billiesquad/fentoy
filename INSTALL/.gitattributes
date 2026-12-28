@@ -4,3 +4,4 @@ Fentoy2Disk.sh text eol=lf
 fentoy_pack.sh text eol=lf
 tool/FentoyWorker.sh text eol=lf
 tool/fentoy_lib.sh text eol=lf
+fentoy-tools.py text eol=lf

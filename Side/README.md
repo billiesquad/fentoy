@@ -41,6 +41,6 @@ sudo ./remove-fentoy-side.sh /dev/nvme0n1
 
 Build the EFI loader with the matching x86_64 GRUB modules. Keep the module source and license with distributions. From the repository root on Linux, set `GRUB_MODULES` to that directory, then run `sh Side/build-efi.sh` and `python3 Side/build.py dist Side/side.efi`. Set `GRUB_MKIMAGE` and `GRUB_CHECK` if the corresponding tools are outside PATH.
 
-For Windows copy the built side.efi to Side, install PyInstaller and run `py Side/build.py dist Side/side.efi` with x64 Python and Tk. Run `dist\FentoySide.exe check` for the packaged resource check and `Side\test-storage.ps1` in PowerShell for in-memory mock tests. Neither opens a disk. The Windows partition workflow needs a Windows VM test. No physical-drive results are claimed.
+For Windows copy the built side.efi to Side, install PyInstaller and run `py Side/build.py dist Side/side.efi` with x64 Python and Tk. Run `dist\FentoySide.exe check` for the packaged resource check and `Side\test-storage.ps1` in PowerShell for in-memory mock tests. Neither opens a disk. The [Windows virtual disk test](https://github.com/billiesquad/fentoy/actions/runs/52318392762) exercised the Python storage workflow with inert file fixtures on a temporary VHDX. It did not automate the graphical file picker. No physical-drive results are claimed.
 
 GPLv3. See [COPYING](../COPYING).

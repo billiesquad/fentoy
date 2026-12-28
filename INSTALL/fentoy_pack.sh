@@ -157,6 +157,12 @@ ls -1 ./grub/ | grep -v 'grub\.cfg' | while read line; do
     cp $OPT ./grub/$line $tmpmnt/grub/
 done
 
+theme=grub/themes/fentoy
+if [ "$FENTOY_EDITION" = raye ]; then
+    theme=../fentoy-brand/raye
+    cp $OPT "$theme"/*.png "$theme"/background.jpg "$theme"/theme.txt "$tmpmnt/grub/themes/fentoy/" || exit 1
+fi
+rm -f "$tmpmnt/grub/themes/fentoy/background.png"
 #tar help txt
 cd $tmpmnt/grub/
 tar czf help.tar.gz ./help/
@@ -274,11 +280,16 @@ cp $OPT FentoySecureBoot.sh $tmpdir/
 cp $OPT fentoyctl $tmpdir/
 
 # Keep the offline browser tool in both the Linux and Windows archives.
-cp $OPT FentoyLibrary.html $tmpdir/
+cp $OPT fentoy-tools.py FentoyLibrary.html $tmpdir/
 mkdir -p $tmpdir/library
 cp $OPT library/*.js library/*.css $tmpdir/library/
-cp $OPT grub/themes/fentoy/background.png $tmpdir/library/fern.png
-cp $OPT grub/themes/fentoy/wordmark.png $tmpdir/library/
+cp $OPT "$theme/background.jpg" "$tmpdir/library/fern.jpg"
+cp $OPT "$theme/wordmark.png" "$tmpdir/library/"
+if [ "$FENTOY_EDITION" = raye ]; then
+    cp $OPT "$theme/raye-mark.png" "$tmpdir/library/"
+    cat "$theme/edition.css" >> "$tmpdir/library/style.css"
+    sed -i 's|<span>Image library</span>|<img src="library/raye-mark.png" width="30" alt="Raye Linux"><span>Raye Linux edition</span>|' "$tmpdir/FentoyLibrary.html"
+fi
 
 
 cp $OPT README $tmpdir/

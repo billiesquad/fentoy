@@ -130,7 +130,7 @@ if [ "$MODE" = "list" ]; then
 
         if check_disk_secure_boot $DISK; then
             echo "Secure Boot files     : YES"
-            echo "File presence does not establish firmware trust. Use Fentoy 1.1.20 with Secure Boot off."
+            echo "File presence does not establish firmware trust. Use this release with Secure Boot off."
         else
             echo "Secure Boot files     : NO"
         fi

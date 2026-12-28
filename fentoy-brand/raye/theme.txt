@@ -1,0 +1,131 @@
+fentoy_left_top_color: "@85%@89%@#d2ceff@"
+# fentoy boot theme (Raye edition of the GRUB2 theme)
+desktop-image: "background.jpg"
+title-text: " "
+title-color: "#c3b4ff"
+message-color: "#ebe7ff"
+message-bg-color: "#080712"
+
+terminal-box: "terminal_box_*.png"
+terminal-font: "Unicode Regular 14"
+
++ image {
+    left = 5%
+    top = 4%
+    width = 196
+    height = 56
+    file = "wordmark.png"
+}
+
++ hbox{
+    left = 5%
+    top = 16%
+    width = 70%
+    height = 25
+    + label {text = "/  Find      M  Checksum      F7  Text mode" color = "#d2ceff" align = "left"}
+}
+
++ boot_menu {
+  left = 5%
+  width = 53%
+  top = 22%
+  height = 53%
+
+  menu_pixmap_style = "menu_*.png"
+
+  item_color = "#f8f6ff"
+  item_height = 28
+
+  item_spacing = 10
+  item_padding = 7
+
+  selected_item_color = "#ffffff"
+  selected_item_pixmap_style = "select_*.png"
+
+  item_icon_space = 0
+
+  scrollbar = true
+  scrollbar_width = 10
+  scrollbar_thumb = "slider_*.png"
+}
+
+
++ image {
+    left = 5%
+    top = 76%
+    width = 40
+    height = 40
+    file = "raye-mark.png"
+}
+
++ hbox{
+    left = 13%
+    top = 78%
+    width = 90%
+    height = 25
+    + label {text = "Raye Linux edition     rayelinux.com" color = "#c4b8ff" align = "left"}
+}
+
++ progress_bar {
+  id = "__timeout__"
+  text = "@TIMEOUT_NOTIFICATION_SHORT@"
+
+  left = 70%
+  width = 22%
+  top = 78%
+
+  text_color = "#bcb2ff"
+  bar_style = "*"
+  highlight_style = "*"
+}
+
++ hbox{
+    left = 5%
+    top = 94%
+    width = 92%
+    height = 25
+    + label {text = "@FENTOY_HOTKEY_TIP@" color = "#c3b4ff" align = "left"}
+}
+
+
++ hbox{
+    left = 5%
+    top = 89%
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_MEM_DISK@" color = "#d2ceff" align = "left"}
+}
+
+
++ hbox{
+    left = 5%
+    top = 85%
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_ISO_RAW@" color = "#d2ceff" align = "left"}
+}
+
+
++ hbox{
+    left = 65%
+    top = 85%
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_GRUB2_MODE@" color = "#d2ceff" align = "left"}
+}
+
++ hbox{
+    left = 65%
+    top = 89%
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_WIMBOOT_MODE@" color = "#d2ceff" align = "left"}
+}
+
++ hbox{
+    left = 90%
+    top = 55
+    width = 10%
+    height = 25
+    + label {text = "@FENTOY_ISO_UEFI_DRV@" color = "#d2ceff" align = "left"}
+}

@@ -1,0 +1,19 @@
+
+:root { --green:#522bb0; --line:#dcd8ec; --muted:#605970; color:#211c31; background:#f6f5fb }
+header { background-color:#050509; background-image:linear-gradient(90deg,#030307 10%,#030307a6 44%,transparent 80%),url(fern.jpg) }
+nav span,.hero p { color:#dfdaf5 }
+nav span,.ghost,nav button { border-color:#787191 }
+nav button,.ghost { color:#eeeaff; background:#1b192e88 }
+nav button:hover,.ghost:hover { background:#312853 }
+.primary { color:#140c2a; background:#cebaff }
+.primary:hover { background:#e2d6ff }
+.solid { background:#6637cb; border-color:#6637cb }
+.solid:hover { background:#522bb0 }
+button:hover,.row.selected,.snippet,#empty,aside code { background:#f3efff }
+#empty { border-color:#b1a6c8 }
+#empty svg,.type,a,aside code { color:var(--green) }
+:focus-visible { outline-color:#ad86ff }
+@media(max-width:600px) {
+  header { background-image:linear-gradient(90deg,#04030af5,#04030a9e),url(fern.jpg) }
+  nav { gap:10px }
+}

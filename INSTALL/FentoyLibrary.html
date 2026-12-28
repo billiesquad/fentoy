@@ -7,7 +7,9 @@
 <title>Image library · Fentoy</title>
 <link rel="stylesheet" href="library/style.css">
 <script defer src="library/sha256.js"></script>
+<script defer src="library/catalog.js"></script>
 <script defer src="library/app.js"></script>
+<script defer src="library/tools.js"></script>
 </head>
 <body>
 <header>
@@ -26,6 +28,15 @@
  </div>
 </header>
 <main class="wrap">
+ <div class="utilities" aria-label="Tools">
+  <button id="catalog">Image catalog</button>
+  <button id="health">USB health</button>
+  <button id="doctor">Linux Doctor</button>
+ </div>
+ <dialog id="utility" aria-labelledby="utilityTitle">
+  <button id="dismiss" class="link" aria-label="Close tools">Close</button>
+  <h2 id="utilityTitle"></h2><section id="utilityBody"></section>
+ </dialog>
  <div class="bar"><h2>Library</h2><span id="summary" aria-live="polite">No images yet</span>
  <button id="clear" hidden>Clear list</button></div>
  <section id="empty">

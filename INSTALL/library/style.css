@@ -9,7 +9,7 @@ button:hover { background:#e2eee7 }
 button:disabled { opacity:.55; cursor:default }
 :focus-visible { outline:3px solid #29b487; outline-offset:2px }
 .wrap { max-width:1192px; padding:0 40px; margin:auto }
-header { color:white; background:#021a13 url(fern.png) center 55%/cover no-repeat }
+header { color:white; background:#021a13 url(fern.jpg) center 55%/cover no-repeat }
 nav,.actions,.tools,.bar,footer,#progress,.row { display:flex; align-items:center; gap:12px }
 nav { height:76px; gap:22px }
 nav img { margin-left:-6px }
@@ -75,7 +75,7 @@ dialog::backdrop { background:#04191199 }
   .tools select { flex:1 }
   .tools>* { font-size:14px; padding:9px }
   nav span,footer span+span { display:none }
-  header { background-image:linear-gradient(90deg,#011b14 5%,#011b1499),url(fern.png) }
+  header { background-image:linear-gradient(90deg,#011b14 5%,#011b1499),url(fern.jpg) }
   .bar { flex-wrap:wrap; gap:8px }
   .bar span { font-size:12px }
   .row { padding:14px; gap:8px }
@@ -96,3 +96,20 @@ dialog::backdrop { background:#04191199 }
   .row { padding:12px 9px }
   .state { font-size:12px }
 }
+
+.utilities { display:flex; gap:22px; border-bottom:1px solid var(--line); padding:10px 0; flex-wrap:wrap }
+.utilities button { color:var(--green); border:0; background:none; padding:6px 0; font-size:14px }
+.utilities button:hover { text-decoration:underline; text-underline-offset:5px }
+#utility { width:min(94%,650px); max-height:88vh; overflow:auto }
+#dismiss,#utility article a { float:right }
+#utility p { margin:8px 0 16px; color:var(--muted) }
+#utility h3 { margin:18px 0 8px; font-size:17px }
+#utility article { border-top:1px solid var(--line); padding:14px 0 }
+#utility article h3 { margin-top:0 }
+#utility select { margin-bottom:15px }
+#utility input[type=file] { max-width:100% }
+.checksum,.snippet code { font:13px/1.6 monospace; overflow-wrap:anywhere; user-select:all }
+.checksum { display:block; margin-bottom:12px }
+.snippet { display:flex; align-items:center; gap:12px; border-radius:8px; background:#edf6f1; padding:12px; margin:12px 0 }
+.snippet button { margin-left:auto; font-size:13px }
+@media(max-width:500px) { .utilities { gap:12px } .utilities button { font-size:13px } #utility { padding:18px } }

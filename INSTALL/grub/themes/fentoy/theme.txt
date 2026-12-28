@@ -1,6 +1,6 @@
 fentoy_left_top_color: "@85%@89%@#c9ffe3@"
 # fentoy boot theme (green rebrand of the GRUB2 theme)
-desktop-image: "background.png"
+desktop-image: "background.jpg"
 title-text: " "
 title-color: "#86efac"
 message-color: "#d1fae5"
