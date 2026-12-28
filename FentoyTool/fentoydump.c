@@ -49,7 +49,7 @@
 static int verbose = 0;
 #define debug(fmt, ...) if(verbose) printf(fmt, ##__VA_ARGS__)
 
-static fentoy_guid fentoy_guid = FENTOY_GUID;
+static fentoy_guid expected_guid = FENTOY_GUID;
 
 static const char *g_fentoy_fs[fentoy_fs_max] = 
 {
@@ -62,10 +62,10 @@ static int fentoy_check_os_param(fentoy_os_param *param)
     uint8_t  chksum = 0;
     uint8_t *buf = (uint8_t *)param;
     
-    if (memcmp(&param->guid, &fentoy_guid, sizeof(fentoy_guid)))
+    if (memcmp(&param->guid, &expected_guid, sizeof(fentoy_guid)))
     {
         uint8_t *data1 = (uint8_t *)(&param->guid);
-        uint8_t *data2 = (uint8_t *)(&fentoy_guid);
+        uint8_t *data2 = (uint8_t *)(&expected_guid);
         
         for (i = 0; i < 16; i++)
         {

@@ -1,6 +1,19 @@
 #!/bin/bash
 
 FENTOY_PATH=$PWD/../
+# Only ship helpers built from this fork. A stale multicall binary can
+# unpack successfully yet never create the commands required by the hooks.
+copy_helpers() {
+    mkdir -p tool/fentoytool/00 || exit 1
+    for arch in "$@"; do
+        binary="$FENTOY_PATH/FentoyTool/fentoytool/00/fentoytool_$arch"
+        if ! grep -aFq '/fentoy/tool/%s' "$binary" || ! grep -aFq 'fentoydump' "$binary"; then
+            echo "Invalid boot helper for $arch. Rebuild FentoyTool first." >&2
+            exit 1
+        fi
+        cp -a "$binary" tool/fentoytool/00/ || exit 1
+    done
+}
 
 
 if [ -d cpio_tmp ]; then
@@ -53,9 +66,7 @@ cp -a $FENTOY_PATH/SQUASHFS/unsquashfs_32 tool/
 cp -a $FENTOY_PATH/SQUASHFS/unsquashfs_64 tool/
 cp -a $FENTOY_PATH/FUSEISO/fentoy_fuse_iso_32 tool/
 cp -a $FENTOY_PATH/FUSEISO/fentoy_fuse_iso_64 tool/
-cp -a $FENTOY_PATH/FentoyTool/fentoytool tool/
-rm -f tool/fentoytool/00/fentoytool_aa64
-rm -f tool/fentoytool/00/fentoytool_m64e
+copy_helpers 32 64
 cp -a $FENTOY_PATH/VBLADE/vblade-master/vblade_32 tool/
 cp -a $FENTOY_PATH/VBLADE/vblade-master/vblade_64 tool/
 
@@ -91,10 +102,7 @@ cd cpio_tmp/fentoy
 cp -a $FENTOY_PATH/DMSETUP/dmsetupaa64 tool/
 cp -a $FENTOY_PATH/SQUASHFS/unsquashfs_aa64 tool/
 cp -a $FENTOY_PATH/FUSEISO/fentoy_fuse_iso_aa64 tool/
-cp -a $FENTOY_PATH/FentoyTool/fentoytool tool/
-rm -f tool/fentoytool/00/fentoytool_32
-rm -f tool/fentoytool/00/fentoytool_64
-rm -f tool/fentoytool/00/fentoytool_m64e
+copy_helpers aa64
 cp -a $FENTOY_PATH/VBLADE/vblade-master/vblade_aa64 tool/
 
 cp -a $FENTOY_PATH/LZIP/lunzipaa64 tool/
@@ -125,10 +133,7 @@ cd cpio_tmp/fentoy
 cp -a $FENTOY_PATH/DMSETUP/dmsetupm64e tool/
 # cp -a $FENTOY_PATH/SQUASHFS/unsquashfs_m64e tool/
 # cp -a $FENTOY_PATH/FUSEISO/fentoy_fuse_iso_m64e tool/
-cp -a $FENTOY_PATH/FentoyTool/fentoytool tool/
-rm -f tool/fentoytool/00/fentoytool_32
-rm -f tool/fentoytool/00/fentoytool_64
-rm -f tool/fentoytool/00/fentoytool_aa64
+copy_helpers m64e
 # cp -a $FENTOY_PATH/VBLADE/vblade-master/vblade_m64e tool/
 
 # cp -a $FENTOY_PATH/LZIP/lunzipaa64 tool/

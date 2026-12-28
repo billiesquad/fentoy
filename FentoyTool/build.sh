@@ -1,6 +1,7 @@
 #!/bin/bash
 
-rm -f fentoytool/00/*
+set -e
+mkdir -p fentoytool/00
 
 /opt/diet64/bin/diet -Os gcc -DFENTOY_X86_64 -D_FILE_OFFSET_BITS=64  *.c BabyISO/*.c -IBabyISO -Wall -DBUILD_FENTOY_TOOL -DUSE_DIET_C  -o  fentoytool_64
 /opt/diet32/bin/diet -Os gcc -DFENTOY_I386 -D_FILE_OFFSET_BITS=64 -m32  *.c BabyISO/*.c -IBabyISO -Wall -DBUILD_FENTOY_TOOL -DUSE_DIET_C  -o  fentoytool_32
