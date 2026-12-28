@@ -101,8 +101,20 @@ function Find-ShrinkVolume($snap, [long]$size, $reasons) {
                 continue
             }
             $status = Invoke-CimMethod -InputObject $match[0] -MethodName GetConversionStatus
-            if ($status.ReturnValue -ne 0 -or $status.ConversionStatus -ne 0) {
-                $reasons.Add("$letter requires a confirmed fully decrypted volume.")
+            if ($status.ReturnValue -ne 0 -or $null -eq $status.ConversionStatus) {
+                $reasons.Add("$letter Windows could not read BitLocker status (code $($status.ReturnValue)).")
+                continue
+            }
+            if ($status.ConversionStatus -ne 0) {
+                $state = switch ($status.ConversionStatus) {
+                    1 { 'encrypted' }
+                    2 { 'being encrypted' }
+                    3 { 'being decrypted' }
+                    4 { 'partially encrypted (paused)' }
+                    5 { 'partially decrypted (paused)' }
+                    default { 'in an unknown state' }
+                }
+                $reasons.Add("$letter BitLocker reports the volume is $state. Side skips it when resizing.")
                 continue
             }
             $limits = Get-PartitionSupportedSize -DiskNumber $number -PartitionNumber $record.number

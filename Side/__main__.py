@@ -309,7 +309,13 @@ def plan(device, iso, remove):
                 resize = report['resize']
                 if not resize:
                     reason = '\n'.join(report['reasons']) or 'No basic NTFS volume found.'
-                    raise ValueError('Side needs {} MiB on Disk {}.\n\n{}'.format(size//MIB, device, reason))
+                    other = [x['device'] for x in available_disks(False)
+                             if x['id'] != d['id'] and x['free'] >= size]
+                    suggestion = ('Disk ' + other[0] + ' has enough unallocated space. '
+                                  'Select it and review the plan.' if other else
+                                  'Choose a disk with enough unallocated space or another eligible volume.')
+                    raise ValueError('Side needs {} MiB on Disk {}.\\n\\n{}\\n\\n{}'.format(
+                        size//MIB, device, reason, suggestion))
             else:
                 resize = linux_resize_plan(device, d, size)
             require(resize, 'No volume can safely free {} MiB. Choose another disk or create unallocated space.'.format(size//MIB))
@@ -467,7 +473,7 @@ def gui(removal=False):
         import ctypes
         ctypes.windll.user32.SetProcessDPIAware()
     app = tk.Tk()
-    app.title('Fentoy Side 0.2.1')
+    app.title('Fentoy Side 0.2.2')
     app.resizable(False, False)
     app.configure(bg='#f2f7f3')
     body = tk.Frame(app, bg='#f2f7f3', padx=26, pady=20)
