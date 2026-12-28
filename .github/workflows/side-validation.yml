@@ -1,0 +1,27 @@
+name: Side virtual disk validation
+on:
+  push:
+    branches: [main, release/1.1.22]
+    paths:
+      - 'Side/**'
+      - '.github/workflows/side-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Test Windows storage decisions in memory
+        shell: pwsh
+        run: ./Side/test-storage.ps1
+      - name: Test Side on a new disposable VHDX
+        shell: pwsh
+        run: ./Side/test-virtual-disk.ps1
