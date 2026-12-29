@@ -7,9 +7,21 @@ Boot the USB and choose **F5 → Image Library**, or press **F8** from the main 
 3. Choose **Download**. For Raye Linux, review the [publisher’s terms](https://www.rayelinux.com/en/download/) first. The built-in aria2c downloader shows progress and speed. **Pause** retains the partial download. Choose **Download** again to resume.
 4. Wait for **Verified**, then **Restart**. The verified image is in the data partition’s `ISO/` folder. Choose it in the Fentoy menu. Downloading an image leaves OS installation to you.
 
+## Download from a link
+
+Select **Download by link**. Use a public HTTPS address whose path ends in a simple `.iso` filename. Query strings are allowed. The server must report the size. Sign-ins, cookies and file-sharing pages are unsupported. Avoid links containing secrets.
+
+Paste the publisher’s SHA-256 if available. A matching catalog filename keeps its pinned hash. A custom ISO without a reference needs confirmation and appears as **Downloaded without a trusted checksum**. Its ISO header and length are checked, but its authenticity is unknown. A failed transfer remains a `.part` file. Resume with the same link and checksum. Existing files are never replaced.
+
+## Ultramarine and web browsing
+
+**Ultramarine 45** opens four x86-64 editions from the [publisher’s downloads](https://ultramarine-linux.org/download/). Choose Plasma, GNOME, niri or Xfce. Plasma exceeds the FAT32 file size limit.
+
+**Browse web** opens a lightweight text reader. The Rust component extracts headings, paragraphs and links. The Library handles HTTPS and displays the results. Follow a direct ISO link to open the download dialog. The reader processes up to 2 MiB of each page and lists up to 500 entries. Scripts, sign-ins, media and forms are unavailable. Use the catalog for sites that need JavaScript.
+
 ## Troubleshooting
 
-- If the tool is missing, copy the unopened `FentoyLibrary-1.1.23.tar` file from the extracted download to the top level of the USB data partition. This is also the fallback for unsupported mount helpers or older ARM and MIPS web installers. Check existing files before replacing them.
+- If the tool is missing, copy the unopened `FentoyLibrary-1.1.24.tar` file from the extracted download to the top level of the USB data partition. This is also the fallback for unsupported mount helpers or older ARM and MIPS web installers. Check existing files before replacing them.
 - Use exFAT, NTFS or ext4 for an image over 4 GiB. FAT32 cannot store one. Leave at least 320 MiB free for the tool itself plus the full size of each image.
 - If an image is unavailable or verification fails, check the publisher page. The catalog deliberately pins versions and hashes. Never boot a partial or mismatched file.
 - A custom search root or image filter may hide `ISO/`. Include that directory or move the verified file into your configured search root.
@@ -18,12 +30,14 @@ Boot the USB and choose **F5 → Image Library**, or press **F8** from the main 
 
 The release uses a GRUB tar filesystem containing a kernel and initramfs. The tar file is independent of the ISO scanner. The [package inventory](packages-installed.txt) lists the versions included in the Alpine Linux base. See [Alpine packages and sources](https://pkgs.alpinelinux.org/packages?branch=v3.23) for package licenses and source references.
 
-In a disposable x86-64 Linux builder, prepare a fresh Alpine 3.23 root at `/tmp/boot/root` with the packages in [packages.txt](packages.txt). Run the following from the repository root with Python 3.14 and GNU cpio available.
+In a disposable x86-64 Linux builder, prepare a fresh Alpine 3.23 root at `/tmp/boot/root` with the packages in [packages.txt](packages.txt). Run the following from the repository root with Python 3.14, Rust, Cargo and GNU cpio available.
 
 ```sh
 sudo bash Library/build-root.sh /tmp/boot/root
-python3.14 Library/build-initrd.py /tmp/boot/root.zst /tmp/boot/initrd
-python3.14 Library/pack-tool.py /tmp/boot/vmlinuz /tmp/boot/initrd FentoyLibrary-1.1.23.tar
+rustup target add x86_64-unknown-linux-musl
+cargo build --manifest-path Library/reader/Cargo.toml --release --locked --target x86_64-unknown-linux-musl
+python3.14 Library/build-initrd.py /tmp/boot/root.zst /tmp/boot/initrd Library/reader/target/x86_64-unknown-linux-musl/release/fentoy-reader
+python3.14 Library/pack-tool.py /tmp/boot/vmlinuz /tmp/boot/initrd FentoyLibrary-1.1.24.tar
 ```
 
 The last command prints the byte count and SHA-256. A custom build needs matching values in the Windows installer and Linux copy helper. Keep the filename consistent with the boot configuration. Rebuild the GRUB normal module for both BIOS and x64 EFI to enable the shortcut. Use disposable virtual disks for release testing.

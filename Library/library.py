@@ -12,7 +12,7 @@ from transfer import ROOT, Transfer, tools
 
 BOOT = sys.platform.startswith('linux') and Path('/run/fentoy-library').exists()
 if BOOT:
-    import live
+    import live, links, panels
 
 PAPER = '#f1f6f3'
 INK = '#102f24'
@@ -78,9 +78,34 @@ class Library:
         self.browse = button(bar, 'Refresh' if BOOT else 'Change folder', self.choose)
         self.browse.pack(side='right', padx=(10, 0))
         self.agree = tk.BooleanVar()
-        for item in tools.catalog():
-            card = tk.Frame(main, bg=WHITE, padx=14, pady=5)
-            card.pack(fill='x', pady=(0, 5))
+        self.entries = tools.catalog()
+        toolbar = tk.Frame(main, bg=PAPER)
+        toolbar.pack(fill='x', pady=(0, 7))
+        deck = tk.Frame(main, bg=PAPER)
+        deck.pack(fill='x')
+        popular = tk.Frame(deck, bg=PAPER)
+        editions = tk.Frame(deck, bg=PAPER)
+        def select(frame):
+            for page, tab in ((popular, featured), (editions, ultra)):
+                page.pack_forget()
+                tab.config(bg=GREEN if page is frame else '#def1e6',
+                           fg=WHITE if page is frame else GREEN)
+            frame.pack(fill='x')
+        featured = button(toolbar, 'Featured', lambda: select(popular))
+        ultra = button(toolbar, 'Ultramarine 45', lambda: select(editions))
+        featured.pack(side='left')
+        ultra.pack(side='left', padx=6)
+        select(popular)
+        if BOOT:
+            direct = button(toolbar, 'Download by link', lambda: panels.by_link(self), True)
+            browser = button(toolbar, 'Browse web', lambda: panels.browser(self))
+            direct.pack(side='right')
+            browser.pack(side='right', padx=6)
+            self.actions.extend([browser, direct])
+        for item in self.entries:
+            parent = editions if item['id'].startswith('ultramarine-') else popular
+            card = tk.Frame(parent, bg=WHITE, padx=14, pady=3)
+            card.pack(fill='x', pady=(0, 4))
             action = button(card, 'Download', lambda x=item: self.start(x), True)
             action.pack(side='right', padx=(8, 0))
             self.actions.append(action)
@@ -160,7 +185,7 @@ class Library:
         self.events.put((self.display, text, value))
 
     def display(self, text, value):
-        self.status.config(text=text)
+        self.status.config(text=text, fg=GREEN)
         if 'Checking' in text:
             self.pause.config(state='disabled')
         self.meter.stop()
@@ -207,10 +232,14 @@ class Library:
 
         def fetch():
             folder = live.destination(selected, self.devices.get(selected)) if BOOT else Path(selected)
+            if item['id'] == 'link':
+                links.measure(item)
             if BOOT and item['bytes'] >= 2**32 and live.call(
                     'findmnt', '-n', '-o', 'FSTYPE', '--target', str(folder)) == 'vfat':
                 raise ValueError('This image exceeds the FAT32 file limit. Choose an exFAT, ext4 or NTFS USB.')
             path = self.transfer.download(item, folder, agreed)
+            if not item['sha256']:
+                return 'Downloaded without a trusted checksum  ·  ' + Path(path).name
             if BOOT:
                 return 'Verified  ·  ' + Path(path).name + '  ·  Restart to boot it.'
             return 'Verified  ·  ' + path
@@ -221,6 +250,8 @@ class Library:
         self.pause.config(state='disabled')
         self.busy(False)
         self.display(error or result, 0 if error else 100)
+        if result and 'without a trusted checksum' in result:
+            self.status.config(fg='#923a1e')
 
     def cancel(self):
         if self.transfer:

@@ -1,6 +1,6 @@
 # Fentoy Side 0.3.0 · Boot without USB
 
-[Windows and Linux downloads](https://github.com/billiesquad/fentoy/releases/tag/1.1.23) · [Windows removal script](Remove-FentoySide.ps1) · [Linux removal script](remove-fentoy-side.sh)
+[Windows and Linux downloads](https://github.com/billiesquad/fentoy/releases/tag/1.1.24) · [Windows removal script](Remove-FentoySide.ps1) · [Linux removal script](remove-fentoy-side.sh)
 
 Boot one Linux live ISO from a new FAT32 partition on an internal GPT disk. Choose an ISO and a disk in the app. Side uses unallocated space when available and can shorten a supported volume to make room. It keeps existing partition starts and boot order.
 

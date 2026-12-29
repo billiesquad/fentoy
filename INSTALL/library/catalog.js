@@ -48,5 +48,45 @@ const imageCatalog = [
     "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-standard-3.25.1-x86_64.iso",
     "bytes": 396361728,
     "sha256": "13057c3b790989a1a37a7543818545152a78d6eb7e90c8cbe7b48e98fc19fbc9"
+  },
+  {
+    "id": "ultramarine-plasma",
+    "name": "Ultramarine Plasma",
+    "version": "45",
+    "description": "Default KDE Plasma desktop. Requires a filesystem supporting files over 4 GiB.",
+    "page": "https://ultramarine-linux.org/download/",
+    "url": "https://images.fyralabs.com/isos/ultramarine/45/ultramarine-45-live-anaconda-x86_64.iso",
+    "bytes": 4304371712,
+    "sha256": "98963feddad68572145d038ea129a5fe394a371a3f806b36a5b41ea70ee612c8"
+  },
+  {
+    "id": "ultramarine-gnome",
+    "name": "Ultramarine GNOME",
+    "version": "45",
+    "description": "GNOME desktop and live installer.",
+    "page": "https://ultramarine-linux.org/download/",
+    "url": "https://images.fyralabs.com/isos/ultramarine/45/ultramarine-gnome-45-live-anaconda-x86_64.iso",
+    "bytes": 3667183616,
+    "sha256": "27566825cb0de2401ac0eb3c64a010c0f248c2cb111cfad3f73c496986735c13"
+  },
+  {
+    "id": "ultramarine-niri",
+    "name": "Ultramarine niri",
+    "version": "45",
+    "description": "Scrollable tiling desktop and live installer.",
+    "page": "https://ultramarine-linux.org/download/",
+    "url": "https://images.fyralabs.com/isos/ultramarine/45/ultramarine-niri-45-live-anaconda-x86_64.iso",
+    "bytes": 3629787136,
+    "sha256": "ca12485a89d24be3ee86a4ca969eba4c3593a4e5ea4b42c4d9f39ea67d432b85"
+  },
+  {
+    "id": "ultramarine-xfce",
+    "name": "Ultramarine Xfce",
+    "version": "45",
+    "description": "Lightweight Xfce desktop and live installer.",
+    "page": "https://ultramarine-linux.org/download/",
+    "url": "https://images.fyralabs.com/isos/ultramarine/45/ultramarine-xfce-45-live-anaconda-x86_64.iso",
+    "bytes": 3822024704,
+    "sha256": "50a181b128225e264107b8fe8483baeee06f7386304b431374e177da48eef7a9"
   }
 ];

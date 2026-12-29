@@ -1,8 +1,8 @@
 #!/bin/sh
 # Called only after a successful install or update. Leave existing files intact.
 set -eu
-name=FentoyLibrary-1.1.23.tar
-digest=b0596baf7d1c6012822561af275b6fdd6bf0e7ec50c519834170f9b5266ff158
+name=FentoyLibrary-1.1.24.tar
+digest=922f6cabd45819a7d0129f14a1daaa3561e3cb5e8b65aa2c96e76774f36c5410
 test -f "./$name" && test ! -L "./$name" || exit 1
 disk=$1
 case "$disk" in /dev/*) ;; *) exit 1 ;; esac

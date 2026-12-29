@@ -65,6 +65,9 @@ class Transfer:
         binary = ROOT / ('aria2c.exe' if os.name == 'nt' else 'aria2c')
         if not binary.is_file():
             raise ValueError('Extract the complete Fentoy Library package.')
+        if item['id'] == 'link':
+            import links
+            return links.download(item, folder, binary, self, tools)
         args = tools.argparse.Namespace(image=item['id'], directory=folder, accept_raye_terms=agreed)
         self.report('Connecting…', None)
         result = tools.fetch(args, transfer=self.run, binary=str(binary), verify=self.verify)
