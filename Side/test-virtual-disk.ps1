@@ -48,6 +48,14 @@ try {
     [Text.Encoding]::ASCII.GetBytes('MZ').CopyTo($bytes, 0)
     [IO.File]::WriteAllBytes("$PSScriptRoot/side.efi", $bytes)
     $state = (Invoke-Fixture inspect) -join [Environment]::NewLine | ConvertFrom-Json
+    $discovery = @"
+import runpy, sys
+app = runpy.run_path(sys.argv[1])
+found = [d for d in app['available_disks'](False) if d['device'] == sys.argv[2]]
+assert len(found) == 1 and found[0]['id'] == sys.argv[3] and found[0]['free'] >= 512 * 1048576, found
+"@
+    python -c $discovery "$PSScriptRoot/__main__.py" "$number" $state.id
+    if ($LASTEXITCODE -ne 0) { throw 'Virtual disk discovery failed.' }
     $suffix = $state.id.Substring($state.id.Length - 8)
     Invoke-Fixture create @($iso, '--confirm', 'WRONG') -ExpectFailure
     Invoke-Fixture create @($iso, '--confirm', "CREATE $suffix")

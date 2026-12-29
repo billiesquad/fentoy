@@ -7,11 +7,24 @@ $old = [pscustomobject]@{Offset=1MB; Size=70GB; PartitionNumber=1; Guid=[guid]::
 $script:parts = @($old)
 $script:formatted = $false
 $script:removed = $false
+$script:queries = 0
+$script:partQueries = 0
 function Get-Disk($Number) {
+    $script:queries++
+    if ($null -eq $Number) {
+        foreach ($i in 0..7) {
+            [pscustomobject]@{ Number=$i; Guid=[guid]::NewGuid(); NumberOfPartitions=2
+                PartitionStyle='GPT'; HealthStatus='Healthy'; IsOffline=($i -eq 1)
+                BusType=$(if ($i -eq 2) {'USB'} else {'SATA'})
+                FriendlyName="Mock $i"; Size=100GB; LargestFreeExtent=25GB }
+        }
+        return
+    }
     [pscustomobject]@{ Guid=$script:mockId; PartitionStyle='GPT'; HealthStatus='Healthy'
         FriendlyName='Mock disk'; Size=100GB; LargestFreeExtent=25GB }
 }
 function Get-Partition($DiskNumber, $PartitionNumber) {
+    $script:partQueries++
     if ($PartitionNumber) { return $script:parts[$PartitionNumber - 1] }
     $script:parts
 }
@@ -58,6 +71,9 @@ function Invoke-Mock($request) {
     $code = [scriptblock]::Create([IO.File]::ReadAllText("$PSScriptRoot/storage.ps1"))
     & $code | ConvertFrom-Json
 }
+$list = (Invoke-Mock @{action='list'}).disks
+if ($script:queries -ne 1 -or $script:partQueries -or ($list.device -join ',') -ne '0,3,4,5,6,7' -or
+    $list[0].slots -ne 126 -or $list[0].free -ne 25GB) { throw 'Discovery regression.' }
 $before = Invoke-Mock @{action='inspect'}
 $result = Invoke-Mock @{action='create'; before=$before; size=512MB}
 if (!$script:formatted) { throw 'Expected a format.' }

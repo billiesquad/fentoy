@@ -183,6 +183,9 @@ def available_disks(removal):
                 disks.append(dict(inspect(device), device=device))
             except (OSError, ValueError):
                 continue
+    ids = [d['id'] for d in disks]
+    # A cloned disk can share a receipt with its original. Never pick one by order.
+    require(len(ids) == len(set(ids)), 'Duplicate GPT disk IDs. Disconnect the clone and refresh.')
     return [d for d in disks if (receipt_path(d).is_file() if removal
             else d['slots'] > 0 and not receipt_path(d).exists())]
 
@@ -260,11 +263,19 @@ def validate_iso(iso):
     return size
 
 
-def hash_file(path):
+def source_stamp(path):
+    info = path.stat()
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def hash_file(path, report=None, phase='Checking image'):
     h = hashlib.sha256()
     with path.open('rb') as f:
+        size = os.fstat(f.fileno()).st_size
         for chunk in iter(lambda: f.read(4*MIB), b''):
             h.update(chunk)
+            if report:
+                report(phase, 100 * f.tell() // max(1, size))
     return h.hexdigest()
 
 
@@ -278,9 +289,15 @@ def identity(d):
         d['model'], d['device'], d['size'] / MIB / 1024, d['id'])
 
 
-def plan(device, iso, remove):
+def required_size(iso_size):
+    return max(512, (iso_size+MIB-1)//MIB + 96) * MIB
+
+
+def plan(device, iso, remove, candidates=None):
     if not remove:
+        stamp = source_stamp(iso) if iso.is_file() else None
         iso_size = validate_iso(iso)
+        require(stamp == source_stamp(iso), 'The ISO changed. Review it again.')
     d = inspect(device)
     d['device'] = device
     receipt = receipt_path(d)
@@ -297,7 +314,7 @@ def plan(device, iso, remove):
     else:
         require(not receipt.exists() and not any(p['name'] == LABEL for p in d['parts']),
                 'Side already exists or a receipt is present. Inspect before continuing.')
-        size = max(512, (iso_size+MIB-1)//MIB + 96) * MIB
+        size = required_size(iso_size)
         require(d['slots'] > 0, 'No free GPT partition slots.')
         entry = dict(size=size, disk=d['id'], nonce=uuid.uuid4().hex)
         title = 'Create a {} MiB boot partition for {}.'.format(size//MIB, iso.name)
@@ -309,7 +326,7 @@ def plan(device, iso, remove):
                 resize = report['resize']
                 if not resize:
                     reason = '\n'.join(report['reasons']) or 'No basic NTFS volume found.'
-                    other = [x['device'] for x in available_disks(False)
+                    other = [x['device'] for x in (candidates if candidates is not None else available_disks(False))
                              if x['id'] != d['id'] and x['free'] >= size]
                     suggestion = ('Disk ' + other[0] + ' has enough unallocated space. '
                                   'Select it and review the plan.' if other else
@@ -323,6 +340,8 @@ def plan(device, iso, remove):
             old = next(p for p in d['parts'] if p['guid'] == resize['guid'])
             title += '\nShrink {} from {:.2f} GiB to {:.2f} GiB.'.format(
                 resize['label'], old['size']/(1024*MIB), resize['target']/(1024*MIB))
+    if not remove:
+        d['iso_stamp'] = stamp
     verb = 'DELETE' if remove else ('RESIZE' if resize else 'CREATE')
     phrase = verb + ' ' + d['id'][-8:]
     if resize:
@@ -347,7 +366,9 @@ def linux_create(device, d, entry):
     return dev
 
 
-def execute(d, entry, iso, remove, typed, phrase):
+def execute(d, entry, iso, remove, typed, phrase, report=None):
+    if report:
+        report('Checking disk identity…', None)
     device = d['device']
     if WIN:
         import ctypes
@@ -380,7 +401,9 @@ def execute(d, entry, iso, remove, typed, phrase):
         return 'Removed Fentoy Side. Its space is now unallocated.'
     # Hash the source before touching the partition table, then verify the destination.
     require(validate_iso(iso) <= entry['size'] - 96*MIB, 'The source image changed.')
-    expected = hash_file(iso)
+    require(source_stamp(iso) == d['iso_stamp'], 'The ISO changed after review. Select it again.')
+    expected = hash_file(iso, report, 'Checking source ISO')
+    require(source_stamp(iso) == d['iso_stamp'], 'The ISO changed during verification.')
     if iso.name.lower() == RAYE_NAME:
         require(expected == RAYE_SHA256, 'Raye 3.0.1 failed SHA-256 verification. Check your download.')
     require(inspect(device) == current, 'Disk layout changed during verification.')
@@ -389,6 +412,8 @@ def execute(d, entry, iso, remove, typed, phrase):
     receipt.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     require(not receipt.parent.is_symlink() and not receipt.exists(), 'Check receipt storage.')
     resize = d.get('resize')
+    if report:
+        report('Resizing and creating the partition…' if resize else 'Creating the boot partition…', None)
     if WIN:
         result = windows('create', device=device, before=current, size=entry['size'], resize=resize)
         entry.update(guid=result['guid'], offset=result['offset'])
@@ -398,6 +423,8 @@ def execute(d, entry, iso, remove, typed, phrase):
         if resize:
             current = linux_resize(device, current, entry['size'], resize)
         dev = linux_create(device, current, entry)
+    if report:
+        report('Saving the receipt and boot files…', None)
     saved = json.dumps(entry, sort_keys=True).encode()
     with receipt.open('xb') as f:
         f.write(saved)
@@ -411,11 +438,19 @@ def execute(d, entry, iso, remove, typed, phrase):
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open('xb') as f:
                 f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            require(path.read_bytes() == data, 'Boot file verification failed.')
         (root/'ISO').mkdir()
         out = root/'ISO/boot.iso'
         with iso.open('rb') as src, out.open('xb') as dest:
-            shutil.copyfileobj(src, dest, length=4*MIB)
-        require(expected == hash_file(out), 'Copied ISO failed verification.')
+            for block in iter(lambda: src.read(4*MIB), b''):
+                dest.write(block)
+                if report:
+                    report('Copying ISO', 100 * dest.tell() // d['iso_stamp'][2])
+            dest.flush()
+            os.fsync(dest.fileno())
+        require(expected == hash_file(out, report, 'Verifying boot image'), 'Copied ISO failed verification.')
     else:
         run('mcopy', '-i', dev, '-', '::/'+MARKER, input=saved)
         for folder in ('EFI', 'EFI/BOOT', 'EFI/FentoySide', 'ISO'):
@@ -423,11 +458,17 @@ def execute(d, entry, iso, remove, typed, phrase):
         for name, data in files[1:]:
             run('mcopy', '-i', dev, '-', '::/'+name, input=data)
             require(run('mtype', '-i', dev, '::/'+name) == data, 'File verification failed.')
+        if report:
+            report('Copying ISO…', None)
         run('mcopy', '-i', dev, iso.resolve(), '::/ISO/boot.iso')
         h = hashlib.sha256()
+        checked = 0
         with subprocess.Popen(['mtype', '-i', dev, '::/ISO/boot.iso'], stdout=subprocess.PIPE) as proc:
             for chunk in iter(lambda: proc.stdout.read(4*MIB), b''):
                 h.update(chunk)
+                checked += len(chunk)
+                if report:
+                    report('Verifying boot image', 100 * checked // d['iso_stamp'][2])
         require(not proc.returncode and h.hexdigest() == expected, 'Copied ISO failed verification.')
     return ('ISO copy verified. Save a copy of {} outside this disk before reinstalling.\n'
             'In x64 UEFI, choose Boot from file on FENTOYSIDE, then EFI/BOOT/BOOTX64.EFI. '
@@ -448,7 +489,9 @@ def main():
             print('Side resources OK')
         return
     if not args.action:
-        gui(args.remove)
+        mode = args.remove
+        while mode is not None:
+            mode = gui(mode)
         return
     require(args.disk, 'Enter a whole disk.')
     if args.action == 'inspect':
@@ -473,153 +516,240 @@ def gui(removal=False):
         import ctypes
         ctypes.windll.user32.SetProcessDPIAware()
     app = tk.Tk()
-    app.title('Fentoy Side 0.2.2')
+    app.title('Fentoy Side 0.3.0')
     app.resizable(False, False)
-    app.configure(bg='#f2f7f3')
-    body = tk.Frame(app, bg='#f2f7f3', padx=26, pady=20)
-    body.pack(fill='both')
-    font = 'Segoe UI' if WIN else 'DejaVu Sans'
+    face = 'Segoe UI' if WIN else 'DejaVu Sans'
+    dark, accent, ink, muted = '#07392e', '#086644', '#14382f', '#456457'
+    paper, mint = '#ffffff', '#edf6f1'
+    app.configure(bg=paper)
+    width = int(app.winfo_fpixels('1i') * 5.35)
 
-    def label(text, size=10, color='#173d2d', bold=False):
-        x = tk.Label(body, text=text, wraplength=480, justify='left', bg='#f2f7f3', fg=color,
-                     font=(font, size, 'bold' if bold else 'normal'))
-        x.pack(anchor='w', pady=4)
-        return x
+    def panel(parent, color, x=0, y=0):
+        widget = tk.Frame(parent, bg=color, padx=x, pady=y)
+        widget.pack(fill='x')
+        return widget
 
-    label('FENTOY     /     SIDE', 9, '#176644', True)
-    label('Remove the boot partition' if removal else 'Boot a live ISO without USB', 17, bold=True)
-    label('x64 UEFI  ·  GPT disk  ·  Secure Boot off  ·  Administrator access')
-    label('Back up your data and recovery keys first. Partition changes can cause data loss. '
-          'Do not erase the source disk from the installer.', 10, '#934817')
-    label('Disk for the boot partition', bold=True)
-    devices = []
-    disk_row = tk.Frame(body, bg='#f2f7f3')
-    disk_row.pack(fill='x', pady=(0, 4))
-    disk = ttk.Combobox(disk_row, state='readonly', width=49, font=(font, 10))
-    disk.pack(side='left', fill='x', expand=True)
+    def label(parent, text, size=10, color=ink, bold=False, **pack):
+        w = tk.Label(parent, text=text, bg=parent['bg'], fg=color, justify='left',
+                     font=(face, size, 'bold' if bold else 'normal'), wraplength=width, padx=0, pady=0)
+        w.pack(anchor='w', **pack)
+        return w
+
+    def button(parent, text, command, bg=mint, fg=accent):
+        return tk.Button(parent, text=text, command=command, font=(face, 10, 'bold'),
+                         cursor='hand2', relief='flat', bd=0, padx=14, pady=7, bg=bg, fg=fg,
+                         activebackground='#cee9db', activeforeground=dark, disabledforeground='#83a89b')
+
+    header = panel(app, dark, 22, 14)
+    try:
+        logo = tk.PhotoImage(data=resource('fern.png')).subsample(12)
+        app.iconphoto(True, logo)
+        tk.Label(header, image=logo, bg=dark).pack(side='left', padx=(0, 10))
+    except (OSError, KeyError, tk.TclError):
+        pass
+    label(header, 'Fentoy Side', 16, paper, True, side='left')
+    label(header, 'UEFI x64   /   GPT   /   Secure Boot off', 9, '#c2ead6', side='right')
+    body = panel(app, paper, 24, 17)
+    label(body, 'Remove a Side partition' if removal else 'Boot Linux without a USB', 15, bold=True)
+    label(body, 'Only disks with a saved Side receipt are listed.' if removal else
+          'Choose a Linux live ISO under 4 GiB. You’ll review all changes first.', color=muted, pady=(3, 10))
+    devices, controls = [], []
     iso = tk.StringVar()
+    busy = False
+    image_hint = None
+    next_mode = None
+    style = ttk.Style(app)
+    style.configure('Side.TCombobox', padding=6)
+    style.configure('Side.TEntry', padding=6)
     if not removal:
-        label('Linux live ISO  ·  under 4 GiB', bold=True)
-        row = tk.Frame(body, bg='#f2f7f3')
-        row.pack(fill='x')
-        ttk.Entry(row, textvariable=iso, font=(font, 10)).pack(side='left', fill='x', expand=True)
+        label(body, '1   Linux image', bold=True, pady=(4, 4))
+        row = panel(body, paper)
         def browse():
-            path = filedialog.askopenfilename(filetypes=[('ISO images', '*.iso *.ISO')])
+            nonlocal image_hint
+            path = filedialog.askopenfilename(parent=app, title='Select a Linux live ISO',
+                                              filetypes=[('ISO images', '*.iso *.ISO')])
             if path:
+                try:
+                    size = Path(path).stat().st_size
+                    image_hint = (path, required_size(size)) if 0 < size < 2**32 else None
+                except OSError:
+                    image_hint = None
                 iso.set(path)
-        ttk.Button(row, text='Browse…', command=browse).pack(side='right', padx=(6, 0))
-        label('Side calculates the space needed and shows you any resize before creating the partition.', 9)
-    else:
-        label('Only the partition matching your saved Side receipt can be removed. '
-              'Start from a different operating system and close all files on the partition.')
-    status = label('Looking for disks…', 10)
-    q = queue.Queue()
+                entry.xview_moveto(1)
+        choose = button(row, 'Browse', browse)
+        choose.pack(side='right', padx=(8, 0))
+        entry = ttk.Entry(row, textvariable=iso, font=(face, 10), style='Side.TEntry', width=40)
+        entry.pack(side='left', fill='x', expand=True)
+        controls.extend([entry, choose])
+
+    label(body, 'Disk with Side' if removal else '2   Destination disk', bold=True, pady=(12, 4))
+    row = panel(body, paper)
+    refresh_button = button(row, 'Refresh', lambda: refresh())
+    refresh_button.pack(side='right', padx=(8, 0))
+    disk = ttk.Combobox(row, state='readonly', width=49, font=(face, 10), style='Side.TCombobox')
+    disk.pack(side='left', fill='x', expand=True)
+    details = label(body, '', 9, muted, pady=(4, 10))
+    notice = panel(body, '#fff5e3', 10, 8)
+    label(notice, 'Removal permanently deletes all files on the Side partition.' if removal else
+          'Back up your files and recovery keys first. Partition changes can cause data loss. '
+          'Never erase this disk in the Linux installer.', 9, '#76421a')
+    status = label(body, '', 10, accent, pady=(12, 8))
+    track = panel(body, paper)
+    track.configure(height=6, width=width)
+    track.pack_propagate(False)
+    progress = ttk.Progressbar(track, mode='indeterminate', length=width)
+
+    def update(*_):
+        if busy:
+            return
+        i = disk.current()
+        ready = i >= 0 and (removal or bool(iso.get().strip()))
+        primary.config(state='normal' if ready else 'disabled')
+        if i < 0:
+            details.config(text='Select a disk to see available space.' if devices else
+                           'No Side receipts found.' if removal else 'No eligible internal GPT disks found.')
+            status.config(text='Choose a disk.' if devices else 'Check disk access and refresh.')
+            return
+        free = devices[i]['free']
+        space = f'{free / (1024*MIB):.2f} GiB' if free >= 1024*MIB else f'{free // MIB} MiB'
+        details.config(text=f'Largest unallocated space   {space}')
+        if not removal and image_hint and iso.get() == image_hint[0]:
+            needed = image_hint[1]
+            method = 'Fits without resizing.' if free >= needed else 'Review will check resizing options.'
+            status.config(text=f'{needed // MIB:,} MiB required.  {method}')
+            return
+        status.config(text='Check the partition identity before removal.' if removal else
+                      'Review checks space and any required resize before you confirm.' if ready else
+                      'Choose a Linux image to continue.')
+
+    updates = queue.SimpleQueue()
+
+    def report(phase, percent):
+        updates.put((phase, percent))
+
+    def task(text, work, done, writing=False, scanning=False):
+        nonlocal busy
+        busy = True
+        for w in ([alternate, refresh_button] if scanning else controls) + [primary, disk]:
+            w.config(state='disabled')
+        status.config(text=text)
+        progress.pack(fill='both', expand=True)
+        progress.config(mode='indeterminate', value=0)
+        progress.start(15)
+        if writing:
+            app.protocol('WM_DELETE_WINDOW', lambda: None)
+        results = queue.Queue()
+        def worker():
+            try:
+                results.put((True, work()))
+            except Exception as exc:
+                results.put((False, str(exc)))
+        def finish():
+            nonlocal busy
+            latest = None
+            while not updates.empty():
+                latest = updates.get()
+            if latest:
+                phase, percent = latest
+                progress.stop()
+                if percent is None:
+                    progress.config(mode='indeterminate')
+                    progress.start(15)
+                    status.config(text=phase)
+                else:
+                    progress.config(mode='determinate', value=percent)
+                    status.config(text=f'{phase}   {percent}%')
+            try:
+                ok, value = results.get_nowait()
+            except queue.Empty:
+                app.after(50, finish)
+                return
+            progress.stop()
+            progress.pack_forget()
+            busy = False
+            app.protocol('WM_DELETE_WINDOW', app.destroy)
+            for w in controls:
+                w.config(state='normal')
+            disk.config(state='readonly')
+            update()
+            if ok:
+                done(value)
+            else:
+                status.config(text='Check the disk before retrying.' if writing else 'No changes made.')
+                messagebox.showerror('Cannot continue', value, parent=app)
+                if writing:
+                    refresh()
+        threading.Thread(target=worker, daemon=not writing).start()
+        app.after(50, finish)
+
+    def discover():
+        return available_disks(removal)
 
     def refresh():
-        primary.config(state='disabled')
-        refresh_button.config(state='disabled')
-        selected = disk.current()
-        old_id = devices[selected]['id'] if selected >= 0 else None
+        previous = devices[disk.current()]['id'] if disk.current() >= 0 else None
+        devices.clear()
         disk.set('')
         disk.config(values=())
-        status.config(text='Looking for disks…')
-
-        def scan():
-            try:
-                q.put((True, available_disks(removal)))
-            except (OSError, ValueError) as exc:
-                q.put((False, str(exc)))
-
-        def finish():
-            if q.empty():
-                app.after(100, finish)
-                return
-            ok, result = q.get()
-            refresh_button.config(state='normal')
-            if not ok:
-                status.config(text=result)
-                return
-            devices[:] = result
-            disk.config(values=['{} · {} · {:.1f} GiB · {:.1f} GiB unallocated'.format(
-                d['model'], ('Disk ' if WIN else '')+d['device'],
-                d['size']/(1024*MIB), d['free']/(1024*MIB)) for d in devices])
-            match = next((i for i, d in enumerate(devices) if d['id'] == old_id), None)
-            if match is not None:
-                disk.current(match)
-            elif len(devices) == 1:
+        details.config(text='Checking internal GPT disks…')
+        def loaded(rows):
+            devices.extend(rows)
+            names = [('Disk ' if WIN else '') + d['device'] + '   ·   ' + str(d['model']) +
+                     f"   ·   {d['size']/(1024*MIB):.1f} GiB" for d in devices]
+            disk.config(values=names)
+            matches = [i for i, d in enumerate(devices) if d['id'] == previous]
+            if len(matches) == 1:
+                disk.current(matches[0])
+            elif previous is None and len(devices) == 1:
                 disk.current(0)
-            primary.config(state='normal' if devices else 'disabled')
-            status.config(text='Select a disk and review the changes.' if devices
-                          else 'No eligible disks found. Check administrator access and refresh.')
-
-        threading.Thread(target=scan, daemon=True).start()
-        finish()
-
-    refresh_button = ttk.Button(disk_row, text='Refresh', command=refresh)
-    refresh_button.pack(side='right', padx=(6, 0))
-
-
-    def switch_mode():
-        app.destroy()
-        gui(not removal)
-
-    alternate = ttk.Button(body, text='Create a boot partition' if removal else 'Remove an existing Side partition…',
-                           command=switch_mode)
-    alternate.pack(side='bottom', pady=(8, 0))
-
-    def poll():
-        if q.empty():
-            app.after(150, poll)
-            return
-        ok, text = q.get()
-        app.protocol('WM_DELETE_WINDOW', app.destroy)
-        primary.config(state='normal')
-        alternate.config(state='normal')
-        refresh_button.config(state='normal')
-        status.config(text='Complete' if ok else 'Stopped. Check the disk before retrying.')
-        (messagebox.showinfo if ok else messagebox.showerror)('Fentoy Side', text)
+            update()
+        task('Finding disks…', discover, loaded, scanning=True)
 
     def review():
-        try:
-            path = None if removal else Path(iso.get())
-            require(disk.current() >= 0, 'Select an installation disk.')
-            selected = devices[disk.current()]
-            d, entry, phrase, title = plan(selected['device'], path, removal)
-            require(d['id'] == selected['id'], 'Disk changed. Refresh the disk list.')
-            if not removal:
-                action = 'Shrink volume and create partition' if d.get('resize') else 'Create boot partition'
-                if not messagebox.askokcancel(action, title, parent=app, default='cancel', icon='warning'):
-                    status.config(text='Cancelled. No changes made.')
-                    return
-                typed = phrase
-            else:
-                typed = simpledialog.askstring('Confirm partition change',
+        if busy or disk.current() < 0:
+            return
+        selected = devices[disk.current()]
+        path = None if removal else Path(iso.get().strip())
+        def check():
+            result = plan(selected['device'], path, removal, tuple(devices))
+            require(result[0]['id'] == selected['id'], 'Disk changed. Refresh the disk list.')
+            return result
+        def confirm(result):
+            d, entry_data, phrase, title = result
+            if removal:
+                typed = simpledialog.askstring('Confirm partition removal',
                     title + '\n\nBack up your data first. Type ' + phrase + ' to continue.', parent=app)
+            else:
+                action = 'Shrink volume and create partition' if d.get('resize') else 'Create boot partition'
+                typed = phrase if messagebox.askokcancel(action, title, parent=app,
+                                                          default='cancel', icon='warning') else None
             if typed != phrase:
                 status.config(text='Cancelled. No changes made.')
                 return
-        except Exception as exc:
-            messagebox.showerror('Cannot continue', str(exc))
-            return
-        def apply_change():
-            try:
-                q.put((True, execute(d, entry, path, removal, typed, phrase)))
-            except Exception as exc:
-                q.put((False, str(exc)))
-        app.protocol('WM_DELETE_WINDOW', lambda: None)
-        primary.config(state='disabled')
-        alternate.config(state='disabled')
-        refresh_button.config(state='disabled')
-        status.config(text='Working… Keep the PC on until verification finishes.')
-        threading.Thread(target=apply_change).start()
-        poll()
+            def completed(message):
+                messagebox.showinfo('Fentoy Side', message, parent=app)
+                refresh()
+            task('Working… Keep this PC on until verification finishes.',
+                 lambda: execute(d, entry_data, path, removal, typed, phrase, report), completed, True)
+        task('Checking disk identity and space…', check, confirm)
 
-    primary = tk.Button(body, text='Review removal' if removal else 'Review partition',
-                        font=(font, 11, 'bold'), fg='white', bg='#883722' if removal else '#12633e',
-                        relief='flat', padx=18, pady=9, command=review)
-    primary.pack(fill='x', pady=(8, 0))
+    def switch():
+        nonlocal next_mode
+        next_mode = not removal
+        app.destroy()
+
+    primary = button(body, 'Review removal' if removal else 'Review partition', review,
+                     '#913d28' if removal else accent, paper)
+    primary.pack(fill='x')
+    alternate = button(body, 'Create a boot partition' if removal else 'Remove an existing Side partition',
+                       switch, paper, muted)
+    alternate.pack(pady=(5, 0))
+    controls.extend([alternate, refresh_button])
+    iso.trace_add('write', update)
+    disk.bind('<<ComboboxSelected>>', update)
     refresh()
     app.mainloop()
+    return next_mode
+
 
 
 if __name__ == '__main__':

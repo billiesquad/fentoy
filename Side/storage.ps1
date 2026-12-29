@@ -137,10 +137,11 @@ function Invoke-SideOperation {
         $disks = @(foreach ($disk in (Get-Disk | Sort-Object Number)) {
             if (!(Test-SideDisk $disk)) { continue }
             try {
-                $number = $disk.Number
-                $item = Get-SideDisk
-                $item.device = [string]$number
-                $item
+                # Discovery only. Review and writes always fetch a fresh, complete snapshot.
+                if (!$disk.NumberOfPartitions) { continue }
+                @{ device=[string]$disk.Number; id=([guid]$disk.Guid).ToString()
+                   model=$disk.FriendlyName; size=$disk.Size; free=$disk.LargestFreeExtent
+                   slots=[Math]::Max(0,128 - [int]$disk.NumberOfPartitions) }
             } catch { continue }
         })
         return @{disks=$disks}
