@@ -1048,6 +1048,109 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
     return TRUE;
 }
 
+/* Copy the optional, versioned F8 payload only to the selected disk's first
+ * data volume. Never replace a file or follow a reparse point on the USB. */
+#define LIBRARY_FILE L"FentoyLibrary-1.1.23.tar"
+#define LIBRARY_SIZE 310824960
+static BOOL LibraryDigest(HANDLE file, BYTE *buf, BOOL copy, HANDLE dest)
+{
+    static const BYTE expected[32] = {
+        0xb0,0x59,0x6b,0xaf,0x7d,0x1c,0x60,0x12,0x82,0x25,0x61,0xaf,0x27,0x5b,0x6f,0xdd,
+        0x6b,0xf0,0xe7,0xec,0x50,0xc5,0x19,0x83,0x41,0x70,0xf9,0xb5,0x26,0x6f,0xf1,0x58
+    };
+    HCRYPTPROV provider = 0;
+    HCRYPTHASH hash = 0;
+    BYTE digest[32];
+    DWORD size = sizeof(digest), got, written, total = 0;
+    BOOL ok = FALSE;
+    if (GetFileSize(file, NULL) != LIBRARY_SIZE ||
+        !CryptAcquireContextW(&provider, NULL, NULL, PROV_RSA_AES, CRYPT_VERIFYCONTEXT))
+        return FALSE;
+    if (!CryptCreateHash(provider, CALG_SHA_256, 0, 0, &hash))
+        goto done;
+    while (total < LIBRARY_SIZE)
+    {
+        if (!ReadFile(file, buf, 1024 * 1024, &got, NULL) || !got ||
+            !CryptHashData(hash, buf, got, 0))
+            goto done;
+        if (copy && (!WriteFile(dest, buf, got, &written, NULL) || written != got))
+            goto done;
+        total += got;
+    }
+    ok = total == LIBRARY_SIZE && CryptGetHashParam(hash, HP_HASHVAL, digest, &size, 0)
+         && size == sizeof(expected) && !memcmp(digest, expected, size);
+done:
+    if (hash) CryptDestroyHash(hash);
+    CryptReleaseContext(provider, 0);
+    return ok;
+}
+
+BOOL InstallBootLibrary(int drive)
+{
+    DWORD mask, retry, i;
+    UINT64 offset;
+    WCHAR root[] = L"A:\\", volume[MAX_PATH], path[MAX_PATH];
+    HANDLE src, dst;
+    BYTE *buf;
+    BOOL ok = FALSE;
+    FILE_DISPOSITION_INFO discard = {TRUE};
+
+    src = CreateFileW(LIBRARY_FILE, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                      FILE_FLAG_SEQUENTIAL_SCAN | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (src == INVALID_HANDLE_VALUE) return FALSE;
+    buf = malloc(1024 * 1024);
+    if (!buf) goto done;
+    for (retry = 0; retry < 10; retry++)
+    {
+        mask = GetLogicalDrives();
+        for (i = 0; i < 26; i++)
+        {
+            if (!(mask & (1UL << i))) continue;
+            root[0] = (WCHAR)('A' + i);
+            if (!GetVolumeNameForVolumeMountPointW(root, volume, MAX_PATH) ||
+                GetPhyDriveByLogicalDrive(root[0], &offset) != drive ||
+                offset != (UINT64)FENTOY_PART1_START_SECTOR * 512)
+                continue;
+            if (!GetVolumeNameForVolumeMountPointW(root, path, MAX_PATH) || wcscmp(path, volume))
+                goto done;
+            wcscat_s(path, MAX_PATH, LIBRARY_FILE);
+            dst = CreateFileW(path, GENERIC_WRITE | DELETE, 0, NULL, CREATE_NEW,
+                              FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+            if (dst == INVALID_HANDLE_VALUE)
+            {
+                if (GetLastError() != ERROR_FILE_EXISTS) goto done;
+                dst = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                                  FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN, NULL);
+                if (dst == INVALID_HANDLE_VALUE) goto done;
+                ok = LibraryDigest(dst, buf, FALSE, NULL);
+            }
+            else
+            {
+                ok = LibraryDigest(src, buf, TRUE, dst) && FlushFileBuffers(dst);
+                if (!ok) SetFileInformationByHandle(dst, FileDispositionInfo, &discard, sizeof(discard));
+            }
+            CloseHandle(dst);
+            goto done;
+        }
+        Sleep(350);
+    }
+done:
+    if (buf) free(buf);
+    CloseHandle(src);
+    Log("F8 Library on disk %d: %s", drive, ok ? "ready" : "manual copy required");
+    return ok;
+}
+
+static void SetupBootLibrary(int drive)
+{
+    if (!InstallBootLibrary(drive))
+        MessageBoxW(g_DialogHwnd, L"The USB boot files are ready, but F8 Library setup failed.\n"
+                    L"Check free space and copy " LIBRARY_FILE L" to the USB data partition. "
+                    L"Check any existing file before replacing it.", L"Fentoy Library", MB_OK | MB_ICONWARNING);
+}
+
+
+
 static DWORD WINAPI InstallFentoyThread(void* Param)
 {
     int rc;
@@ -1106,6 +1209,7 @@ out:
     if (rc == 0)
     {
 		PROGRESS_BAR_SET_POS(PT_FINISH);
+        if (!g_WriteImage) SetupBootLibrary(pPhyDrive->PhyDrive);
         MessageBox(g_DialogHwnd, g_WriteImage ? _G(STR_VTSI_CREATE_SUCCESS) : _G(STR_INSTALL_SUCCESS), _G(STR_INFO), MB_OK | MB_ICONINFORMATION);
 
         if (g_WriteImage == 0)
@@ -1230,6 +1334,7 @@ static DWORD WINAPI UpdateFentoyThread(void* Param)
     if (rc == 0)
     {
 		PROGRESS_BAR_SET_POS(PT_FINISH);
+        SetupBootLibrary(pPhyDrive->PhyDrive);
         MessageBox(g_DialogHwnd, _G(STR_UPDATE_SUCCESS), _G(STR_INFO), MB_OK | MB_ICONINFORMATION);
         safe_strcpy(pPhyDrive->FentoyVersion, GetLocalFentoyVersion());
         pPhyDrive->SecureBootSupport = g_SecureBoot;

@@ -1,0 +1,6 @@
+aria2 ca-certificates python3 python3-tkinter tk font-dejavu
+xorg-server xf86-input-libinput xf86-video-fbdev xf86-video-vesa openbox
+eudev kmod dbus networkmanager networkmanager-wifi networkmanager-cli wpa_supplicant
+util-linux ntfs-3g exfatprogs wireless-regdb linux-lts mkinitfs
+linux-firmware-intel linux-firmware-rtlwifi linux-firmware-rtw88 linux-firmware-rtw89
+linux-firmware-rtl_nic linux-firmware-ath10k linux-firmware-mediatek

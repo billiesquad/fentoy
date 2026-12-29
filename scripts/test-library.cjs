@@ -71,10 +71,15 @@ const {pathToFileURL}=require("node:url");
  await page.click('#clear');
  await page.click('#catalog');
  const first=page.locator('#utility article').first();
- await page.locator('#utility select').selectOption({index:2});
- assert.equal(await first.locator('.snippet').isVisible(),false);
+ const catalog=page.locator('#utility article');
+ assert.equal(await catalog.count(),5);
+ assert.deepEqual((await catalog.locator('h3').allTextContents()).map(s=>s.split(' ')[0]),
+                  ['Raye','Ubuntu','Debian','Arch','Alpine']);
+ assert.equal(await first.locator('button').isDisabled(),true);
+ assert.match(await first.locator('.checksum').innerText(),/^fad7530d[0-9a-f]{56}$/);
+ assert.equal(await catalog.nth(1).locator('button').isEnabled(),true);
  await first.locator('input').check();
- assert.match(await first.locator('.snippet code').innerText(),/aria2c .*sha-256=fad7530d.*raye-3.0.1-amd64.iso/);
+ assert.equal(await first.locator('button').isEnabled(),true);
  await page.click('#dismiss');
  await page.click('#doctor');
  const report={check:'rescue',checks:[{status:'warning',name:'fstab',message:'<b>Never render HTML</b>'}]};

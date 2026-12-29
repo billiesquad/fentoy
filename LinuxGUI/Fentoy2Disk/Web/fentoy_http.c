@@ -29,6 +29,8 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <sys/mount.h>
 #include <linux/fs.h>
 #include <linux/limits.h>
@@ -719,6 +721,22 @@ static int fentoy_mbr_need_update(fentoy_disk *disk, MBR_HEAD *mbr)
     return update;
 }
 
+/* Keep disk names out of shell syntax. Failure must not retry disk formatting. */
+static void install_boot_library(char *path)
+{
+    extern char **environ;
+    pid_t pid, result;
+    int status;
+    char *args[] = { "/bin/sh", "./tool/BootLibrary.sh", path, NULL };
+    if (posix_spawn(&pid, args[0], NULL, NULL, args, environ) == 0)
+    {
+        do { result = waitpid(pid, &status, 0); } while (result < 0 && errno == EINTR);
+        if (result == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0)
+            return;
+    }
+    vlog("F8 setup incomplete. Copy FentoyLibrary-1.1.23.tar to the USB data partition.\n");
+}
+
 static void * fentoy_update_thread(void *data)
 {
     int fd;
@@ -830,6 +848,7 @@ static void * fentoy_update_thread(void *data)
     g_current_progress = PT_SYNC_DATA2;
 
     vlog("====================================\n");
+    install_boot_library(disk->disk_path);
     vlog("====== fentoy update success ======\n");
     vlog("====================================\n");
     goto end;
@@ -998,10 +1017,13 @@ static void * fentoy_install_thread(void *data)
     g_current_progress = PT_SYNC_DATA2;
     vlog("fsync data2...\n");
     fsync(fd);
+    if (ioctl(fd, BLKRRPART, 0) < 0)
+        vlog("Partition refresh failed: %s\n", strerror(errno));
     fentoy_safe_close_fd(fd);
 
 
     vlog("====================================\n");
+    install_boot_library(disk->disk_path);
     vlog("====== fentoy install success ======\n");
     vlog("====================================\n");
     goto end;

@@ -377,6 +377,7 @@ if [ "$MODE" = "install" -a -z "$NONDESTRUCTIVE" ]; then
     fi
 
     echo ""
+    sh ./tool/BootLibrary.sh "$DISK" || vterr "For F8, copy FentoyLibrary-1.1.23.tar to the USB data partition."
     vtinfo "Install Fentoy to $DISK successfully finished."
     echo ""
 
@@ -538,6 +539,7 @@ elif [ "$MODE" = "install" -a -n "$NONDESTRUCTIVE" ]; then
     if [ $? -eq 0 ]; then
         sync
         echo ""
+        sh ./tool/BootLibrary.sh "$DISK" || vterr "For F8, copy FentoyLibrary-1.1.23.tar to the USB data partition."
         vtinfo "Fentoy non-destructive installation on $DISK successfully finished."
         echo ""
     else
@@ -645,6 +647,7 @@ else
 
 
     echo ""
+    sh ./tool/BootLibrary.sh "$DISK" || vterr "For F8, copy FentoyLibrary-1.1.23.tar to the USB data partition."
     vtinfo "Update Fentoy on $DISK successfully finished."
     echo ""
 

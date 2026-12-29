@@ -1074,6 +1074,9 @@ run_menu (grub_menu_t menu, int nested, int *auto_boot)
         case '6':
             FENTOY_COMM_HOTKEY("FENTOY_F6_CMD");
             break;
+        case GRUB_TERM_KEY_F8:
+            FENTOY_COMM_HOTKEY("FENTOY_F8_CMD");
+            break;
         case GRUB_TERM_KEY_F7:
             menu_fini ();
             if (g_fentoy_terminal_output == 0)

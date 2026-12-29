@@ -95,6 +95,11 @@ if [ -f $LOGFILE ]; then
 fi
 
 
+if [ -f ./tool/$TOOLDIR/mount.exfat-fuse.xz ]; then
+    xz -d ./tool/$TOOLDIR/mount.exfat-fuse.xz
+    chmod +x ./tool/$TOOLDIR/mount.exfat-fuse
+fi
+
 if [ -f ./tool/$TOOLDIR/V2DServer.xz ]; then
     xz -d ./tool/$TOOLDIR/V2DServer.xz
     chmod +x ./tool/$TOOLDIR/V2DServer

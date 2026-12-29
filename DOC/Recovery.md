@@ -1,5 +1,7 @@
 # Fentoy tools
 
+For graphical downloads, boot Fentoy and choose **F5 → Image Library**. See the [Library guide](../Library/README.md). The commands below are optional.
+
 Extract the entire Windows or Linux archive. **FentoyLibrary.html** runs offline in a desktop browser. It never writes to the selected USB or starts an executable. Use the commands below for downloads and disk reports. Linux commands assume a shell in the package folder. Use Python 3.6 or newer. No Python packages are needed.
 
 ## Image catalog and aria2c
@@ -10,7 +12,7 @@ Install [aria2](https://aria2.github.io/) separately and check `aria2c --version
 ./fentoyctl catalog
 ./fentoyctl fetch raye . --accept-raye-terms
 ./fentoyctl fetch alpine .
-./fentoyctl fetch livecd .
+./fentoyctl fetch debian .
 ```
 
 ```powershell
@@ -22,7 +24,7 @@ Substitute an existing destination folder for `.` to download elsewhere. The dow
 
 The **aria2c only** menu also offers a command that needs no Python. Run that command in an empty staging directory, wait for a successful integrity check and copy the finished file yourself. It does not generate a checksum sidecar.
 
-The catalog pins specific versions from [Raye](https://dl.rayelinux.com/iso/3.0.1/SHA256SUMS), [Alpine](https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-standard-3.25.1-x86_64.iso.sha256) and [Fentoy LiveCD](https://github.com/billiesquad/fentoy/releases/tag/v1.1.19). It does not follow a changing “latest” URL. A checksum identifies the expected bytes. Verify the source of the package containing those checksums.
+The catalog pins specific versions from [Raye](https://dl.rayelinux.com/iso/3.0.1/SHA256SUMS), [Alpine](https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-standard-3.25.1-x86_64.iso.sha256), [Ubuntu](https://releases.ubuntu.com/24.04/SHA256SUMS), [Debian](https://cdimage.debian.org/debian-cd/13.8.0/amd64/iso-cd/SHA256SUMS) and [Arch Linux](https://geo.mirror.pkgbuild.com/iso/2026.12.01/sha256sums.txt). It does not follow a changing “latest” URL. A checksum identifies the expected bytes. Verify the source of the package containing those checksums.
 
 ## Check a USB
 

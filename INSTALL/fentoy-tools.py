@@ -43,7 +43,8 @@ def digest(path):
     return value.hexdigest()
 
 
-def fetch(args):
+def fetch(args, transfer=None, binary=None, verify=None):
+    """Use the same staging and verification for desktop, boot and CLI downloads."""
     item = next((entry for entry in catalog() if entry['id'] == args.image), None)
     if not item:
         raise ValueError('Unknown image. Run catalog to list image IDs.')
@@ -67,7 +68,7 @@ def fetch(args):
         if target.stat().st_size != item['bytes'] or digest(target) != expected:
             raise ValueError('A different file already exists. Choose a different folder.')
     else:
-        binary = shutil.which('aria2c')
+        binary = binary or shutil.which('aria2c')
         if not binary:
             raise ValueError('Install aria2 and put aria2c on PATH. See https://aria2.github.io/')
         have = partial.stat().st_size if partial.exists() else 0
@@ -83,10 +84,15 @@ def fetch(args):
                        '--max-connection-per-server=4', '--split=4', '--min-split-size=8M',
                        '--check-integrity=true', '--checksum=sha-256=' + expected,
                        '--dir=' + str(dest), '--out=' + partial.name, item['url']]
-            result = subprocess.run(command, stdout=sys.stderr)
+            if transfer:
+                result = transfer(command, item['bytes'])
+            else:
+                result = subprocess.run(command, stdout=sys.stderr)
             if result.returncode:
                 raise ValueError('aria2c stopped (exit {}). Retry to resume, or use a clean folder '
                                  'after a checksum error.'.format(result.returncode))
+        if verify:
+            verify()
         # A partial stays out of the boot menu until both checks pass.
         if (control.exists() or partial.is_symlink() or partial.stat().st_size != item['bytes']
                 or digest(partial) != expected):

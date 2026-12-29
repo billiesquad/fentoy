@@ -22,7 +22,7 @@ terminal-font: "Unicode Regular 14"
     top = 16%
     width = 70%
     height = 25
-    + label {text = "/  Find      M  Checksum      F7  Text mode" color = "#c9ffe3" align = "left"}
+    + label {text = "/  Find    M  Checksum    F7  Text    F8  Library" color = "#c9ffe3" align = "left"}
 }
 
 + boot_menu {

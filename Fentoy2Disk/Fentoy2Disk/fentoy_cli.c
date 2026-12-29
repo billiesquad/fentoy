@@ -513,6 +513,9 @@ int FentoyCLIMain(int argc, char** argv)
         ret = Fentoy_CLI_Update(pDrvInfo, &CliCfg);
     }
 
+    if (ret == 0 && !InstallBootLibrary(pDrvInfo->PhyDrive))
+        Log("Copy FentoyLibrary-1.1.23.tar to the USB data partition for F8.");
+
 end:
     CHECK_FREE(pDrvInfo);
 

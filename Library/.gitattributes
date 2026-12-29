@@ -1,0 +1,6 @@
+*.py text eol=lf
+*.sh text eol=lf
+init text eol=lf
+aria2c text eol=lf
+FentoyLibrary text eol=lf
+*.cfg text eol=lf
