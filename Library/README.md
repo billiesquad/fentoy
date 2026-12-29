@@ -15,6 +15,10 @@ Open **F5 → Recover downloads**, choose a USB if more than one is present, and
 
 Open **F5 → USB Doctor** for a quick check of the selected Fentoy USB’s partition layout, free space and x64 EFI files. The check reads the disk without repairing or formatting it. **Verify ISO checksums** reads the images and compares them against pinned catalog hashes or nearby checksum files. An image without a reference gets a warning. **Save report to USB** writes a timestamped JSON file to the ISO folder when requested. Review filenames and checksums before sharing a report. A drive with an unreadable partition table or missing FENTOYEFI label may need external diagnostics before it can appear here.
 
+| Recover downloads | USB Doctor |
+| :---: | :---: |
+| [![Catalog partial in QEMU](../DOC/screenshots/recover-downloads.png)](../DOC/screenshots/recover-downloads.png) | [![Quick USB scan in QEMU](../DOC/screenshots/usb-doctor.png)](../DOC/screenshots/usb-doctor.png) |
+
 ## Download from a link
 
 Select **Download by link**. Use a public HTTPS address whose path ends in a simple `.iso` filename. Query strings are allowed. The server must report the size. Sign-ins, cookies and file-sharing pages are unsupported. Avoid links containing secrets.
