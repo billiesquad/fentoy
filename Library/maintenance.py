@@ -2,6 +2,7 @@
 from datetime import datetime
 import json
 import tkinter as tk
+from urllib.parse import urlsplit
 from tkinter import messagebox, ttk
 
 import doctor
@@ -63,7 +64,8 @@ def show_recovery(app):
             return
         items.extend(result or ())
         for item in items:
-            names.insert('end', item['name'] + '   ·   {:.0f} MiB total'.format(item['bytes'] / 1048576))
+            names.insert('end', '{}   ·   {:.0f} MiB   ·   {}'.format(
+                item['name'], item['bytes'] / 1048576, urlsplit(item['url']).hostname))
         if items:
             names.selection_set(0)
             names.focus_set()
@@ -87,6 +89,8 @@ def show_doctor(app):
     win.geometry('735x460')
     win.bind('<Escape>', lambda _: win.destroy())
     status = note(win, 'Checking the USB layout, free space and boot files…')
+    footer = tk.Frame(win, bg='white')
+    footer.pack(side='bottom', fill='x', pady=(8, 0))
     content = tk.Frame(win, bg='white')
     content.pack(fill='both', expand=True)
     output = tk.Text(content, state='disabled', wrap='word', padx=8, pady=8,
@@ -95,8 +99,6 @@ def show_doctor(app):
     scroll = ttk.Scrollbar(content, command=output.yview)
     scroll.pack(side='right', fill='y')
     output.config(yscrollcommand=scroll.set)
-    footer = tk.Frame(win, bg='white')
-    footer.pack(fill='x', pady=(8, 0))
     result = None
 
     def begin(full=False):
@@ -150,4 +152,3 @@ def show_doctor(app):
     export = button(footer, 'Save report to USB', save)
     export.pack(side='right', padx=8)
     begin()
-

@@ -52,4 +52,3 @@ def find(folder, catalog):
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             continue
     return found
-

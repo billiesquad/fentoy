@@ -39,4 +39,3 @@ def inspect(label, expected, check_images=True):
         except (OSError, ValueError) as exc:
             report.add('error', 'Boot partition', str(exc))
     return report.result()
-

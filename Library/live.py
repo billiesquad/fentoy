@@ -92,11 +92,11 @@ def read_only(device, filesystem):
         if filesystem == 'ntfs':
             filesystem = 'ntfs3'
             options += ',norecover'
-        live.call('mount', '-t', filesystem, '-o', options, device, name)
+        call('mount', '-t', filesystem, '-o', options, device, name)
         try:
             yield Path(name)
         finally:
-            live.call('umount', name)
+            call('umount', name)
 
 
 @contextmanager
