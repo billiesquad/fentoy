@@ -1050,13 +1050,13 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
 
 /* Copy the optional, versioned F8 payload only to the selected disk's first
  * data volume. Never replace a file or follow a reparse point on the USB. */
-#define LIBRARY_FILE L"FentoyLibrary-1.1.25.tar"
-#define LIBRARY_SIZE 311111680
+#define LIBRARY_FILE L"FentoyDesktop.tar"
+#define LIBRARY_SIZE 568801280
 static BOOL LibraryDigest(HANDLE file, BYTE *buf, BOOL copy, HANDLE dest)
 {
     static const BYTE expected[32] = {
-        0x5e,0xd7,0x38,0xec,0x37,0x27,0x32,0x5d,0x74,0x45,0x1b,0x33,0xf7,0x9d,0x91,0xd5,
-        0xd3,0x34,0xd3,0xbd,0x42,0x13,0xf1,0x57,0xb6,0x69,0x23,0x7f,0x6b,0x59,0x76,0x1a
+        0x67,0x1e,0x2d,0x3d,0xea,0xae,0xd4,0x30,0x0d,0x9a,0x8c,0x03,0x50,0x99,0xe7,0x99,
+        0x1b,0x50,0xd6,0x57,0xe0,0xd3,0x62,0x21,0x84,0x97,0xcf,0x3b,0x89,0x28,0x9a,0xb1
     };
     HCRYPTPROV provider = 0;
     HCRYPTHASH hash = 0;
@@ -1097,7 +1097,7 @@ BOOL InstallBootLibrary(int drive)
 
     src = CreateFileW(LIBRARY_FILE, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
                       FILE_FLAG_SEQUENTIAL_SCAN | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
-    if (src == INVALID_HANDLE_VALUE) return FALSE;
+    if (src == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
     buf = malloc(1024 * 1024);
     if (!buf) goto done;
     for (retry = 0; retry < 10; retry++)
@@ -1144,9 +1144,9 @@ done:
 static void SetupBootLibrary(int drive)
 {
     if (!InstallBootLibrary(drive))
-        MessageBoxW(g_DialogHwnd, L"The USB boot files are ready, but F8 Library setup failed.\n"
+        MessageBoxW(g_DialogHwnd, L"The USB boot files are ready, but Desktop setup failed.\n"
                     L"Check free space and copy " LIBRARY_FILE L" to the USB data partition. "
-                    L"Check any existing file before replacing it.", L"Fentoy Library", MB_OK | MB_ICONWARNING);
+                    L"Check any existing file before replacing it.", L"Fentoy Desktop", MB_OK | MB_ICONWARNING);
 }
 
 

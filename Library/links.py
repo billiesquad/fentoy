@@ -4,8 +4,7 @@ import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
-from urllib.parse import urljoin, urlsplit, unquote
+from urllib.parse import urlsplit, unquote
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 
@@ -29,32 +28,6 @@ def request(url, probe=False):
     if probe:
         headers['Range'] = 'bytes=0-0'
     return build_opener(SecureRedirect).open(Request(https(url), headers=headers), timeout=12)
-
-
-def browse(url):
-    with request(url) as response:
-        base = https(response.geturl())
-        if response.headers.get_content_type() not in ('text/html', 'application/xhtml+xml', 'text/plain'):
-            raise ValueError('Open a text or HTML page, or use Download by link for an ISO.')
-        data = response.read(2*1024*1024)
-    reader = Path(__file__).with_name('fentoy-reader')
-    result = subprocess.run([str(reader)], input=data, stdout=subprocess.PIPE,
-                            timeout=6, check=True).stdout.decode('utf8', 'replace')
-    rows = []
-    for line in result.splitlines():
-        fields = line.split('\t', 2)
-        if len(fields) == 2 and fields[0] == 'text':
-            rows.append((fields[1], None))
-        elif len(fields) == 3 and fields[0] == 'link':
-            try:
-                target = https(urljoin(base, fields[1]))
-            except ValueError:
-                continue
-            if target != base:
-                rows.append((fields[2] or target, target))
-    if not rows:
-        raise ValueError('No readable content. This page may require JavaScript.')
-    return base, rows
 
 
 def direct(url, sha, catalog):

@@ -1,0 +1,70 @@
+#!/bin/busybox sh
+# First stage. GRUB loads this and the kernel. The root stays on the boot media.
+export PATH=/bin:/sbin
+/bin/busybox --install -s /bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o mode=0755 tmpfs /stage
+mkdir /stage/probe /stage/lower /stage/upper /stage/work
+payload=FentoyDesktop.tar
+fail() {
+    echo "$1" | tee /dev/console
+    echo 'Press Ctrl+Alt+Del to restart.' > /dev/console
+    while :; do sleep 60; done
+}
+for driver in loop overlay squashfs ahci nvme virtio_pci virtio_blk virtio_scsi sd_mod \
+    xhci_pci ehci_pci ohci_pci uhci_hcd usb_storage uas vfat exfat ntfs3 ext4 nls_cp437 nls_ascii nls_utf8; do
+    /sbin/modprobe "$driver" 2>/dev/null || true
+done
+
+# F5 is launched only from Fentoy. Locate the file alongside its FENTOYEFI partition.
+# Fail on ambiguity instead of using a second USB's desktop or download directory.
+for attempt in $(seq 1 36); do
+    chosen=
+    for part in /sys/class/block/*; do
+        [ "$(cat "$part/partition" 2>/dev/null)" = 1 ] || continue
+        dev=${part##*/}
+        case "$dev" in *p1) efi="${dev%p1}p2";; *) efi="${dev%1}2";; esac
+        [ "$(/sbin/blkid -s LABEL -o value "/dev/$efi" 2>/dev/null)" = FENTOYEFI ] || continue
+        fs=$(/sbin/blkid -s TYPE -o value "/dev/$dev" 2>/dev/null) || continue
+        opts=ro,nodev,nosuid,noexec
+        case "$fs" in
+            vfat|exfat) opts="$opts,uid=1000,gid=1000,umask=077";;
+            ext[234]) opts="$opts,noload";;
+            ntfs) fs=ntfs3; opts="$opts,norecover,uid=1000,gid=1000,umask=077";;
+            *) continue;;
+        esac
+        mount -t "$fs" -o "$opts" "/dev/$dev" /stage/probe || continue
+        if [ -f "/stage/probe/$payload" ] && [ ! -L "/stage/probe/$payload" ]; then
+            if [ -n "$chosen" ]; then
+                umount /stage/probe
+                fail 'More than one Fentoy Desktop drive found. Disconnect the extra drive and retry.'
+            fi
+            chosen=$dev
+            chosen_fs=$fs
+            chosen_opts=$opts
+        fi
+        umount /stage/probe
+    done
+    [ -n "$chosen" ] && break
+    sleep .25
+done
+[ -n "$chosen" ] || fail "Could not read $payload from the Fentoy drive."
+mkdir -p "/stage/media/$chosen"
+mount -t "$chosen_fs" -o "$chosen_opts" "/dev/$chosen" "/stage/media/$chosen" || fail 'Could not mount the Fentoy drive.'
+# The packer places root.squashfs first in a plain USTAR archive.
+loop=$(/sbin/losetup --read-only --find --show --offset 512 "/stage/media/$chosen/$payload")
+[ -b "$loop" ] || fail 'Could not attach the desktop filesystem.'
+mount -t squashfs -o ro "$loop" /stage/lower || fail 'Could not open the desktop filesystem. Check the download.'
+mount -t overlay -o lowerdir=/stage/lower,upperdir=/stage/upper,workdir=/stage/work overlay /newroot || fail 'Could not prepare desktop session.'
+cp /fentoy-session /newroot/opt/library/session || fail 'Could not prepare session startup.'
+cp /fentoy-desktop.py /newroot/opt/library/desktop.py || fail 'Could not prepare the launcher.'
+cp /fentoy-desktop-apps.py /newroot/opt/library/desktop_apps.py || fail 'Could not prepare Firefox integration.'
+mkdir -p "/newroot/mnt/$chosen"
+mount --move "/stage/media/$chosen" "/newroot/mnt/$chosen" || fail 'Could not attach the data drive.'
+echo "/dev/$chosen" >/stage/fentoy-boot-device
+for dir in dev sys proc; do mount --move "/$dir" "/newroot/$dir" || fail "Could not transfer $dir."; done
+mount --move /stage /newroot/run || fail 'Could not attach the desktop runtime.'
+exec switch_root /newroot /opt/library/session
+

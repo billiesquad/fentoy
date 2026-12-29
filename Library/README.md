@@ -1,5 +1,7 @@
 # Fentoy Image Library
 
+For the Firefox-based live desktop, see the [Fentoy Desktop preview](DESKTOP.md). This guide describes the 1.1.25 Library.
+
 Boot the USB and choose **F5 → Image Library**, or press **F8** from the main menu. On a new USB with no images, choose **Download your first ISO**. The download tool runs in memory. It needs a 64-bit Intel or AMD PC, at least 3 GiB of RAM and Secure Boot off.
 
 1. Connect Ethernet or choose **Wi-Fi**. Select a network, enter its password and choose **Connect**. Wi-Fi profiles last for this session. Open and personal WPA networks are the intended use case. Support depends on the adapter and firmware.
@@ -52,7 +54,7 @@ Paste the publisher’s SHA-256 if available. A matching catalog filename keeps 
 
 The release uses a GRUB tar filesystem containing a kernel and initramfs. The tar file is independent of the ISO scanner. The [package inventory](packages-installed.txt) lists the versions included in the Alpine Linux base. See [Alpine packages and sources](https://pkgs.alpinelinux.org/packages?branch=v3.23) for package licenses and source references.
 
-In a disposable x86-64 Linux builder, prepare a fresh Alpine 3.23 root at `/tmp/boot/root` with the packages in [packages.txt](packages.txt). Run the following from the repository root with Python 3.14, Rust, Cargo and GNU cpio available.
+Check out tag `1.1.25` for the legacy source. In a disposable x86-64 Linux builder, prepare a fresh Alpine 3.23 root at `/tmp/boot/root` with the packages in [packages.txt](packages.txt). Run the following from the repository root with Python 3.14, Rust, Cargo and GNU cpio available.
 
 ```sh
 sudo bash Library/build-root.sh /tmp/boot/root

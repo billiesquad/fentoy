@@ -1,0 +1,1 @@
+firefox-esr xterm font-noto dbus-x11 busybox-static xauth squashfs-tools

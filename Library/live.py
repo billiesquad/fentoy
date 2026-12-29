@@ -15,6 +15,15 @@ def call(*args, data=None, timeout=30):
     return result.stdout.strip()
 
 
+def boot_mode():
+    return next((arg.split('=', 1)[1] for arg in Path('/proc/cmdline').read_text().split()
+                 if arg.startswith('library.mode=')), '')
+
+
+def edition():
+    return 'raye' if 'fentoy.edition=raye' in Path('/proc/cmdline').read_text().split() else 'green'
+
+
 def connection():
     rows = call('nmcli', '-t', '-f', 'TYPE,STATE', 'device', 'status')
     if 'wifi:connected' in rows.splitlines():
@@ -76,6 +85,9 @@ def destination(label, expected):
         call('mount', '-o', 'rw,nodev,nosuid,noexec', expected, str(root))
     if call('findmnt', '-n', '-o', 'SOURCE', '--target', str(root)) != expected:
         raise ValueError('USB mount changed. Reconnect and refresh.')
+    mount_options = call('findmnt', '-n', '-o', 'OPTIONS', '--target', str(root)).split(',')
+    if 'ro' in mount_options:
+        call('mount', '-o', 'remount,rw,nodev,nosuid,noexec', str(root))
     folder = root / 'ISO'
     if folder.is_symlink():
         raise ValueError('The ISO folder must be a regular directory.')

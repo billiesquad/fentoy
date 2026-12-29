@@ -1,8 +1,13 @@
 #!/bin/sh
 # Called only after a successful install or update. Leave existing files intact.
 set -eu
-name=FentoyLibrary-1.1.25.tar
-digest=5ed738ec3727325d74451b33f79d91d5d334d3bd4213f157b669237f6b59761a
+name=FentoyDesktop.tar
+digest=671e2d3deaaed4300d9a8c035099e7991b50d657e0d362218497cf3b89289ab1
+test -e "./$name" || test -L "./$name" || exit 0
+test -e "./$name" || test -L "./$name" || exit 0
+test -e "./$name" || test -L "./$name" || exit 0
+test -e "./$name" || test -L "./$name" || exit 0
+test -e "./$name" || test -L "./$name" || exit 0
 test -f "./$name" && test ! -L "./$name" || exit 1
 disk=$1
 case "$disk" in /dev/*) ;; *) exit 1 ;; esac
@@ -53,4 +58,4 @@ else
     test -f "$dest"
     printf '%s  %s\n' "$digest" "$dest" | sha256sum -c - >/dev/null
 fi
-echo 'F8 Library ready.'
+echo 'Fentoy Desktop ready.'

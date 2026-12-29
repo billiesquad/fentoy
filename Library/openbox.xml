@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+ <theme><name>Clearlooks</name><titleLayout>NLIMC</titleLayout></theme>
+ <focus><focusNew>yes</focusNew><followMouse>no</followMouse></focus>
+ <placement><policy>Smart</policy><center>yes</center></placement>
+ <desktops><number>1</number></desktops>
+ <keyboard>
+  <keybind key="A-Tab"><action name="NextWindow"/></keybind>
+  <keybind key="A-F4"><action name="Close"/></keybind>
+ </keyboard>
+ <applications>
+  <application class="firefox*"><maximized>yes</maximized></application>
+ </applications>
+</openbox_config>
+

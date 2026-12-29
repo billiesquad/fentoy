@@ -1,0 +1,62 @@
+#!/bin/sh
+# Runs as PID 1 after the compressed root has been mounted from the USB.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DISPLAY=:0 LANG=C.UTF-8
+export XAUTHORITY=/run/fentoy.Xauthority
+mkdir -p /dev/pts /dev/shm /run/dbus /run/udev /run/NetworkManager /run/user/1000
+chmod 700 /run/user/1000
+chown 1000:1000 /run/user/1000
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+touch /run/fentoy-library
+echo 'Fentoy Desktop root ready.' > /dev/console
+hostname fentoy
+udevd --daemon
+udevadm trigger --type=subsystems --action=add
+udevadm trigger --type=devices --action=add
+modprobe af_packet
+modprobe virtio_net
+dbus-uuidgen --ensure
+dbus-daemon --system --fork
+wpa_supplicant -u -B
+NetworkManager --no-daemon >/run/network.log 2>&1 &
+# Use a single local-display cookie so the client can authenticate independently of hostname resolution.
+python3 - <<'PYAUTH'
+import os
+import struct
+from pathlib import Path
+path = Path(os.environ["XAUTHORITY"])
+fields = (b"", b"0", b"MIT-MAGIC-COOKIE-1", os.urandom(16))
+record = b"\xff\xff" + b"".join(struct.pack("!H", len(field)) + field for field in fields)
+with open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as stream:
+    stream.write(record)
+os.chown(path, 1000, 1000)
+PYAUTH
+# Wait for the input device events. Networking starts independently of X.
+udevadm settle --timeout=3
+mkdir -p /etc/X11/xorg.conf.d
+cat >/etc/X11/xorg.conf.d/60-fentoy-qemu.conf <<'EOF'
+Section "OutputClass"
+    Identifier "Bochs software display"
+    MatchDriver "bochs-drm"
+    Driver "modesetting"
+    Option "AccelMethod" "none"
+EndSection
+EOF
+/usr/libexec/Xorg :0 vt1 -nolisten tcp -noreset -auth "$XAUTHORITY" -logfile /run/Xorg.log &
+server=$!
+for i in $(seq 1 100); do
+    [ -S /tmp/.X11-unix/X0 ] && break
+    sleep .1
+done
+cd /opt/library
+python3 -B desktop.py 2>/run/desktop.log
+status=$?
+if [ "$status" != 0 ]; then
+    tail -25 /run/desktop.log > /dev/console
+    tail -12 /run/Xorg.log > /dev/console
+    sleep 25
+fi
+kill "$server" 2>/dev/null
+sync
+reboot -f
+

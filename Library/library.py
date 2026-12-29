@@ -38,13 +38,18 @@ def button(parent, text, action, primary=False):
 
 
 class Library:
-    def __init__(self, app):
+    def __init__(self, app, desktop=False, mode=''):
         self.app = app
+        self.desktop = desktop
         app.title('Fentoy Library')
         app.configure(bg=PAPER)
         app.protocol('WM_DELETE_WINDOW', self.close)
-        if BOOT:
+        if BOOT and not desktop:
             app.attributes('-fullscreen', True)
+        elif desktop:
+            width = min(1060, app.winfo_screenwidth() - 34)
+            height = min(640, app.winfo_screenheight() - 44)
+            app.geometry(f'{width}x{height}')
         else:
             app.geometry('840x590')
             app.minsize(720, 535)
@@ -57,7 +62,7 @@ class Library:
         label(top, 'Fentoy', 18, WHITE, True).pack(side='left')
         label(top, '  /  Image library', 14, '#afe5c5').pack(side='left')
         if BOOT:
-            button(top, 'Restart', self.close).pack(side='right')
+            button(top, 'Close' if desktop else 'Restart', self.close).pack(side='right')
             button(top, 'Wi-Fi', self.wifi).pack(side='right', padx=8)
             for title, action in (('USB Doctor', maintenance.show_doctor),
                                   ('Recover downloads', maintenance.show_recovery)):
@@ -65,11 +70,11 @@ class Library:
                 shortcut.pack(side='right', padx=(4, 0))
                 self.actions.append(shortcut)
             self.pending_tool = {'recover': maintenance.show_recovery,
-                                 'doctor': maintenance.show_doctor}.get(boot_mode)
+                                 'doctor': maintenance.show_doctor}.get(mode if desktop else boot_mode)
         else:
             button(top, 'Check local ISO', self.check).pack(side='right')
         main = tk.Frame(app, bg=PAPER, padx=22, pady=10)
-        if BOOT:
+        if BOOT and not desktop:
             main.place(relx=.5, rely=.54, anchor='center', width=min(950, app.winfo_screenwidth()-10))
         else:
             main.pack(fill='both', expand=True)
@@ -107,7 +112,8 @@ class Library:
         select(popular)
         if BOOT:
             direct = button(toolbar, 'Download by link', lambda: panels.by_link(self), True)
-            browser = button(toolbar, 'Browse web', lambda: panels.browser(self))
+            import desktop_apps
+            browser = button(toolbar, 'Firefox', lambda: desktop_apps.browser(self.app))
             direct.pack(side='right')
             browser.pack(side='right', padx=6)
             self.actions.extend([browser, direct])
@@ -145,6 +151,8 @@ class Library:
             self.background(live.connection, self.update_connection)
             self.place.bind('<<ComboboxSelected>>', self.open_pending_tool)
             self.choose()
+            if mode == 'wifi':
+                app.after_idle(self.wifi)
         app.after(100, self.poll)
 
     def update_connection(self, state, error):
@@ -153,7 +161,11 @@ class Library:
 
     def terms(self, url):
         if BOOT:
-            messagebox.showinfo('Raye Linux', 'Review the publisher’s terms on another device before accepting.\n\n' + url)
+            if self.desktop:
+                import desktop_apps
+                desktop_apps.browser(self.app, url)
+            else:
+                messagebox.showinfo('Raye Linux', 'Review the publisher’s terms before accepting.\n\n' + url)
         else:
             webbrowser.open(url)
 
@@ -291,7 +303,7 @@ class Library:
     def close(self):
         if self.transfer:
             messagebox.showinfo('Transfer active', 'Pause the download or wait for verification to finish.')
-        elif BOOT:
+        elif BOOT and not self.desktop:
             if messagebox.askokcancel('Restart', 'Restart and return to the boot menu?'):
                 os.sync()
                 self.app.destroy()
