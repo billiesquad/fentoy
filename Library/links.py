@@ -92,14 +92,17 @@ def measure(item):
         item['bytes'] = size
 
 
+def partial_path(folder, item):
+    identity = (item['url'], item['sha256'], item['bytes'])
+    key = hashlib.sha256(repr(identity).encode()).hexdigest()[:20]
+    return folder / (item['filename'] + '.' + key + '.part')
+
+
 def download(item, folder, binary, transfer, tools):
     target = folder / item['filename']
     expected = item['sha256']
     size = item['bytes']
-    # A previous checksum failure must never become a resumable unverified file.
-    identity = (item['url'], expected, size)
-    key = hashlib.sha256(repr(identity).encode()).hexdigest()[:20]
-    partial = folder / (target.name + '.' + key + '.part')
+    partial = partial_path(folder, item)
     control = Path(str(partial) + '.aria2')
     sidecar = Path(str(target) + '.sha256')
     for path in (target, partial, control, sidecar):
@@ -138,5 +141,6 @@ def download(item, folder, binary, transfer, tools):
     if expected:
         with sidecar.open('x', encoding='ascii') as f:
             f.write(actual + '  ' + target.name + '\n')
-    os.sync()
+    if hasattr(os, 'sync'):
+        os.sync()
     return str(target)

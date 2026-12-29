@@ -7,6 +7,14 @@ Boot the USB and choose **F5 → Image Library**, or press **F8** from the main 
 3. Choose **Download**. For Raye Linux, review the [publisher’s terms](https://www.rayelinux.com/en/download/) first. The built-in aria2c downloader shows progress and speed. **Pause** retains the partial download. Choose **Download** again to resume.
 4. Wait for **Verified**, then **Restart**. The verified image is in the data partition’s `ISO/` folder. Choose it in the Fentoy menu. Downloading an image leaves OS installation to you.
 
+## Recover downloads
+
+Open **F5 → Recover downloads**, choose a USB if more than one is present, and select an incomplete transfer and choose **Resume**. The Recovery list recognizes existing catalog partials. For new custom HTTPS downloads, it stores the URL, expected length and optional SHA-256 on the USB. Links containing query strings are kept out of the list. Re-enter such links and older custom links through **Download by link**. Review the Raye Linux terms before resuming that image.
+
+## USB Doctor
+
+Open **F5 → USB Doctor** for a quick check of the selected Fentoy USB’s partition layout, free space and x64 EFI files. The check reads the disk without repairing or formatting it. **Verify ISO checksums** reads the images and compares them against pinned catalog hashes or nearby checksum files. An image without a reference gets a warning. **Save report to USB** writes a timestamped JSON file to the ISO folder when requested. Review filenames and checksums before sharing a report. A drive with an unreadable partition table or missing FENTOYEFI label may need external diagnostics before it can appear here.
+
 ## Download from a link
 
 Select **Download by link**. Use a public HTTPS address whose path ends in a simple `.iso` filename. Query strings are allowed. The server must report the size. Sign-ins, cookies and file-sharing pages are unsupported. Avoid links containing secrets.
@@ -31,7 +39,7 @@ Paste the publisher’s SHA-256 if available. A matching catalog filename keeps 
 
 ## Troubleshooting
 
-- If the tool is missing, copy the unopened `FentoyLibrary-1.1.24.tar` file from the extracted download to the top level of the USB data partition. This is also the fallback for unsupported mount helpers or older ARM and MIPS web installers. Check existing files before replacing them.
+- If the tool is missing, copy the unopened `FentoyLibrary-1.1.25.tar` file from the extracted download to the top level of the USB data partition. This is also the fallback for unsupported mount helpers or older ARM and MIPS web installers. Check existing files before replacing them.
 - Use exFAT, NTFS or ext4 for an image over 4 GiB. FAT32 cannot store one. Leave at least 320 MiB free for the tool itself plus the full size of each image.
 - If an image is unavailable or verification fails, check the publisher page. The catalog deliberately pins versions and hashes. Never boot a partial or mismatched file.
 - A custom search root or image filter may hide `ISO/`. Include that directory or move the verified file into your configured search root.
@@ -47,7 +55,7 @@ sudo bash Library/build-root.sh /tmp/boot/root
 rustup target add x86_64-unknown-linux-musl
 cargo build --manifest-path Library/reader/Cargo.toml --release --locked --target x86_64-unknown-linux-musl
 python3.14 Library/build-initrd.py /tmp/boot/root.zst /tmp/boot/initrd Library/reader/target/x86_64-unknown-linux-musl/release/fentoy-reader
-python3.14 Library/pack-tool.py /tmp/boot/vmlinuz /tmp/boot/initrd FentoyLibrary-1.1.24.tar
+python3.14 Library/pack-tool.py /tmp/boot/vmlinuz /tmp/boot/initrd FentoyLibrary-1.1.25.tar
 ```
 
 The last command prints the byte count and SHA-256. A custom build needs matching values in the Windows installer and Linux copy helper. Keep the filename consistent with the boot configuration. Rebuild the GRUB normal module for both BIOS and x64 EFI to enable the shortcut. Use disposable virtual disks for release testing.

@@ -734,7 +734,7 @@ static void install_boot_library(char *path)
         if (result == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0)
             return;
     }
-    vlog("F8 setup incomplete. Copy FentoyLibrary-1.1.24.tar to the USB data partition.\n");
+    vlog("F8 setup incomplete. Copy FentoyLibrary-1.1.25.tar to the USB data partition.\n");
 }
 
 static void * fentoy_update_thread(void *data)

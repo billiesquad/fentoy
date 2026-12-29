@@ -12,7 +12,9 @@ from transfer import ROOT, Transfer, tools
 
 BOOT = sys.platform.startswith('linux') and Path('/run/fentoy-library').exists()
 if BOOT:
-    import live, links, panels
+    import live, links, maintenance, panels, recovery
+    boot_mode = next((arg.split('=', 1)[1] for arg in Path('/proc/cmdline').read_text().split()
+                      if arg.startswith('library.mode=')), '')
 
 PAPER = '#f1f6f3'
 INK = '#102f24'
@@ -57,6 +59,13 @@ class Library:
         if BOOT:
             button(top, 'Restart', self.close).pack(side='right')
             button(top, 'Wi-Fi', self.wifi).pack(side='right', padx=8)
+            for title, action in (('USB Doctor', maintenance.show_doctor),
+                                  ('Recover downloads', maintenance.show_recovery)):
+                shortcut = button(top, title, lambda fn=action: fn(self))
+                shortcut.pack(side='right', padx=(4, 0))
+                self.actions.append(shortcut)
+            self.pending_tool = {'recover': maintenance.show_recovery,
+                                 'doctor': maintenance.show_doctor}.get(boot_mode)
         else:
             button(top, 'Check local ISO', self.check).pack(side='right')
         main = tk.Frame(app, bg=PAPER, padx=22, pady=10)
@@ -134,6 +143,7 @@ class Library:
             self.link_state = label(top, 'Checking connection…', 10, '#afe5c5')
             self.link_state.pack(side='right', padx=8)
             self.background(live.connection, self.update_connection)
+            self.place.bind('<<ComboboxSelected>>', self.open_pending_tool)
             self.choose()
         app.after(100, self.poll)
 
@@ -180,6 +190,16 @@ class Library:
         self.folder.set(next(iter(self.devices)) if len(self.devices) == 1 else '')
         self.status.config(text=error or ('Choose an image. Downloads resume automatically and are verified before use.' if devices else
                                 'Connect your Fentoy USB and click Refresh.'))
+
+        if self.pending_tool:
+            self.open_pending_tool()
+            if self.pending_tool and self.devices:
+                self.status.config(text='Select your Fentoy USB to open the tool.')
+
+    def open_pending_tool(self, event=None):
+        if self.pending_tool and self.folder.get() in self.devices:
+            action, self.pending_tool = self.pending_tool, None
+            action(self)
 
     def progress(self, text, value):
         self.events.put((self.display, text, value))
@@ -233,11 +253,20 @@ class Library:
         def fetch():
             folder = live.destination(selected, self.devices.get(selected)) if BOOT else Path(selected)
             if item['id'] == 'link':
+                previous_size = item.get('bytes')
                 links.measure(item)
+                if previous_size is not None and previous_size != item['bytes']:
+                    raise ValueError('The publisher changed this file. Review the current link before starting again.')
             if BOOT and item['bytes'] >= 2**32 and live.call(
                     'findmnt', '-n', '-o', 'FSTYPE', '--target', str(folder)) == 'vfat':
                 raise ValueError('This image exceeds the FAT32 file limit. Choose an exFAT, ext4 or NTFS USB.')
+            record = None
+            if BOOT and item['id'] == 'link':
+                recovery.remember(folder, item)
+                record = links.partial_path(folder, item).with_suffix('.resume.json')
             path = self.transfer.download(item, folder, agreed)
+            if record and not record.is_symlink():
+                record.unlink(missing_ok=True)
             if not item['sha256']:
                 return 'Downloaded without a trusted checksum  ·  ' + Path(path).name
             if BOOT:

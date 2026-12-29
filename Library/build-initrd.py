@@ -24,7 +24,7 @@ for name in ['init', 'FENTOY/init']:
     add(name, (repo / 'Library/init').read_bytes(), 0o100755)
 add('opt/library/fentoy-reader', reader.read_bytes(), 0o100755)
 add('opt/library/html5gum-LICENSE', (repo / 'Library/reader/html5gum-LICENSE').read_bytes(), 0o100644)
-for name in ['library.py', 'live.py', 'transfer.py', 'links.py', 'panels.py']:
+for name in ['library.py', 'live.py', 'transfer.py', 'links.py', 'panels.py', 'maintenance.py', 'recovery.py', 'doctor.py']:
     add('opt/library/' + name, (repo / 'Library' / name).read_bytes(), 0o100644)
 for name in ['fentoy-tools.py', 'library/catalog.js']:
     add('opt/library/' + name, (repo / 'INSTALL' / name).read_bytes(), 0o100644)

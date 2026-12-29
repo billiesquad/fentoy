@@ -1,7 +1,9 @@
 """Live session networking and Fentoy data partition discovery."""
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 import uuid
 
 
@@ -79,3 +81,36 @@ def destination(label, expected):
         raise ValueError('The ISO folder must be a regular directory.')
     folder.mkdir(exist_ok=True)
     return folder
+
+
+@contextmanager
+def read_only(device, filesystem):
+    with tempfile.TemporaryDirectory(prefix='fentoy-check-') as name:
+        options = 'ro,nodev,nosuid,noexec'
+        if filesystem == 'ext4':
+            options += ',noload'
+        if filesystem == 'ntfs':
+            filesystem = 'ntfs3'
+            options += ',norecover'
+        live.call('mount', '-t', filesystem, '-o', options, device, name)
+        try:
+            yield Path(name)
+        finally:
+            live.call('umount', name)
+
+
+@contextmanager
+def data_root(label, expected):
+    if not expected or media().get(label) != expected:
+        raise ValueError('Select the Fentoy USB again after refreshing.')
+    root = Path('/mnt') / Path(expected).name
+    if root.is_mount():
+        if call('findmnt', '-n', '-o', 'SOURCE', '--target', str(root)) != expected:
+            raise ValueError('USB mount changed. Reconnect and refresh.')
+        yield root
+    else:
+        filesystem = call('lsblk', '-dn', '-o', 'FSTYPE', expected)
+        if filesystem not in ('exfat', 'vfat', 'ntfs', 'ext4'):
+            raise ValueError('Unsupported USB filesystem.')
+        with read_only(expected, filesystem) as mounted:
+            yield mounted

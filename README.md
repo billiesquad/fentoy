@@ -3,10 +3,10 @@
 <p align="center">Boot a USB, connect to Wi-Fi and download your next operating system.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/billiesquad/fentoy/releases/latest">Latest release · Fentoy 1.1.24</a></strong><br>
-  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.24/fentoy-1.1.24-windows.zip"><strong>Download for Windows (.zip)</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.24/fentoy-1.1.24-linux.tar.gz"><strong>Download for Linux (.tar.gz)</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.24/sha256.txt">SHA-256 checksums</a>
+  <strong><a href="https://github.com/billiesquad/fentoy/releases/latest">Latest release · Fentoy 1.1.25</a></strong><br>
+  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.25/fentoy-1.1.25-windows.zip"><strong>Download for Windows (.zip)</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.25/fentoy-1.1.25-linux.tar.gz"><strong>Download for Linux (.tar.gz)</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.25/sha256.txt">SHA-256 checksums</a>
 </p>
 
 Install Fentoy once, then copy ISO, WIM, IMG, VHD, VHDX or EFI files to the USB drive. Boot from it and choose an image. You can add or remove images later without rebuilding the drive.
@@ -15,10 +15,10 @@ Install Fentoy once, then copy ISO, WIM, IMG, VHD, VHDX or EFI files to the USB 
 
 | I want to… | Start here |
 | --- | --- |
-| Create or update a multiboot USB | **[Fentoy 1.1.24](#set-up-a-usb)** · Stable Windows and Linux packages above |
-| Download and verify ISOs over Wi-Fi or Ethernet | **[Fentoy Library](#download-isos-with-fentoy-library)** · Built into F5 Tools · F8 shortcut |
+| Create or update a multiboot USB | **[Fentoy 1.1.25](#set-up-a-usb)** · Stable Windows and Linux packages above |
+| Download and verify ISOs over Wi-Fi or Ethernet | **[Fentoy Library](#download-isos-with-fentoy-library)** · Built into F5 Tools · F8 shortcut · Download recovery |
 | Boot one Linux live ISO without a USB | **[Fentoy Side](#boot-without-a-usb)** · Standalone Windows and Linux app · 0.3.0 |
-| Check files or troubleshoot a Linux installation | **[Offline library and Linux Doctor](#manage-images-offline)** · Included in 1.1.24 |
+| Check files or troubleshoot a Linux installation | **[Offline library and Linux Doctor](#manage-images-offline)** · Included in 1.1.25 |
 
 > [!TIP]
 > **Raye Linux is our recommended desktop for compatible PCs.** This free Linux desktop keeps familiar Windows controls, including a Start menu, a centered taskbar and a file manager you can open with **Win + E**. You can try it from a USB drive before installing.
@@ -36,7 +36,7 @@ Install Fentoy once, then copy ISO, WIM, IMG, VHD, VHDX or EFI files to the USB 
 > [!WARNING]
 > **Install erases the selected drive.** Back up your files and check the drive name and capacity. Choose **Update** for an existing Fentoy drive. This release requires Secure Boot to be off.
 
-1. **Verify the archive.** Save [sha256.txt](https://github.com/billiesquad/fentoy/releases/download/1.1.24/sha256.txt) next to it and [check the download](#check-the-download). Extract the entire archive. Leave the included `FentoyLibrary-1.1.24.tar` file intact beside the installer.
+1. **Verify the archive.** Save [sha256.txt](https://github.com/billiesquad/fentoy/releases/download/1.1.25/sha256.txt) next to it and [check the download](#check-the-download). Extract the entire archive. Leave the included `FentoyLibrary-1.1.25.tar` file intact beside the installer.
 2. **Prepare the USB.** On Windows, run `Fentoy2Disk.exe` as administrator. On Linux, run `./fentoyctl devices` to identify the drive, then `sudo ./fentoyctl webui` and open [the local installer](http://127.0.0.1:24680).
 3. **Copy your images** to the USB data partition. Leave ISO files intact. If the publisher provides a SHA-256 digest, save it alongside the image as `filename.iso.sha256`.
 4. **Boot from the USB.** Press **/** to search the current menu or **M** to check the highlighted image. Press **Enter** to open the selected entry.
@@ -58,13 +58,18 @@ Boot your USB and open **F5 → Image Library** or press **F8**. An empty USB al
 
 [See Ultramarine editions, the download dialog and the browser](Library/README.md#inside-the-boot-library)
 
-Allow **320 MiB** on the USB for the tool plus space for your images. If setup cannot copy the tool, place `FentoyLibrary-1.1.24.tar` at the top level of the USB data partition yourself. Leave it packed. See the [Library guide](Library/README.md) for Wi-Fi, filesystem and installer limitations.
+Allow **320 MiB** on the USB for the tool plus space for your images. If setup cannot copy the tool, place `FentoyLibrary-1.1.25.tar` at the top level of the USB data partition yourself. Leave it packed. See the [Library guide](Library/README.md) for Wi-Fi, filesystem and installer limitations.
+
+### Recover downloads and check your USB
+
+- **F5 → Recover downloads** finds interrupted transfers in the selected USB’s ISO folder. Pick an image and choose **Resume**. Older custom links and links containing query strings can be resumed by re-entering the same address and checksum under **Download by link**.
+- **F5 → USB Doctor** checks the partition layout, free space and x64 boot files. Choose **Verify ISO checksums** to compare images against the catalog and any local checksum files. Choose **Save report to USB** to export JSON to the ISO folder.
 
 ## Boot without a USB
 
-**[Fentoy Side 0.3.0](https://github.com/billiesquad/fentoy/releases/tag/1.1.24)** creates a boot partition for one Linux live ISO under 4 GiB. You need an internal GPT disk, x64 UEFI, Secure Boot off and firmware that can open files on a regular FAT32 partition.
+**[Fentoy Side 0.3.0](https://github.com/billiesquad/fentoy/releases/tag/1.1.25)** creates a boot partition for one Linux live ISO under 4 GiB. You need an internal GPT disk, x64 UEFI, Secure Boot off and firmware that can open files on a regular FAT32 partition.
 
-[Windows EXE](https://github.com/billiesquad/fentoy/releases/download/1.1.24/FentoySide.exe) · [Windows ZIP](https://github.com/billiesquad/fentoy/releases/download/1.1.24/FentoySide-0.3.0-windows.zip) · [Linux archive](https://github.com/billiesquad/fentoy/releases/download/1.1.24/FentoySide-0.3.0-linux.tar.gz) · [Checksums](https://github.com/billiesquad/fentoy/releases/download/1.1.24/sha256.txt)
+[Windows EXE](https://github.com/billiesquad/fentoy/releases/download/1.1.25/FentoySide.exe) · [Windows ZIP](https://github.com/billiesquad/fentoy/releases/download/1.1.25/FentoySide-0.3.0-windows.zip) · [Linux archive](https://github.com/billiesquad/fentoy/releases/download/1.1.25/FentoySide-0.3.0-linux.tar.gz) · [Checksums](https://github.com/billiesquad/fentoy/releases/download/1.1.25/sha256.txt)
 
 > [!WARNING]
 > **Side changes the partition table.** Try it in a disposable VM first. Back up your files and recovery keys. Never erase the disk holding the ISO during installation.
@@ -74,11 +79,11 @@ Allow **320 MiB** on the USB for the tool plus space for your images. If setup c
 3. Check the disk name, size and proposed changes. Side uses unallocated space first. If necessary, it can offer to shrink eligible fully decrypted NTFS volumes on Windows or unmounted ext4 volumes on Linux. BitLocker stays enabled.
 4. Side checks for source changes and verifies the copy. Save the removal receipt **outside this PC** and follow the boot instructions. To remove Side later, use the app or the removal script in the archive. Removal deletes the Side partition and leaves its space unallocated.
 
-[Boot and removal guide](https://github.com/billiesquad/fentoy/blob/1.1.24/Side/README.md) · [Windows removal script](https://github.com/billiesquad/fentoy/blob/1.1.24/Side/Remove-FentoySide.ps1) · [Linux removal script](https://github.com/billiesquad/fentoy/blob/1.1.24/Side/remove-fentoy-side.sh)
+[Boot and removal guide](https://github.com/billiesquad/fentoy/blob/1.1.25/Side/README.md) · [Windows removal script](https://github.com/billiesquad/fentoy/blob/1.1.25/Side/Remove-FentoySide.ps1) · [Linux removal script](https://github.com/billiesquad/fentoy/blob/1.1.25/Side/remove-fentoy-side.sh)
 
 ## Raye Linux edition
 
-The standard USB installer uses the green theme. The separate community edition is still on 1.1.22. [Raye Linux edition](https://github.com/billiesquad/fentoy/releases/tag/1.1.22-raye) has a violet menu and matching offline library. Use 1.1.24 for F5 downloads. It does not include an OS. The [Raye mark](https://www.rayelinux.com/assets/raye-mark.svg) belongs to its owners. This is a community theme.
+The standard USB installer uses the green theme. The separate community edition is still on 1.1.22. [Raye Linux edition](https://github.com/billiesquad/fentoy/releases/tag/1.1.22-raye) has a violet menu and matching offline library. Use 1.1.25 for F5 downloads. It does not include an OS. The [Raye mark](https://www.rayelinux.com/assets/raye-mark.svg) belongs to its owners. This is a community theme.
 
 [![Raye Linux edition boot menu in QEMU](DOC/screenshots/raye-menu.png)](https://github.com/billiesquad/fentoy/releases/tag/1.1.22-raye)
 
@@ -89,7 +94,7 @@ Use the checksum file from the same release as your download. These examples use
 On Windows, run this in PowerShell and compare the result with the Windows entry in `sha256.txt`.
 
 ```powershell
-(Get-FileHash .\fentoy-1.1.24-windows.zip -Algorithm SHA256).Hash
+(Get-FileHash .\fentoy-1.1.25-windows.zip -Algorithm SHA256).Hash
 ```
 
 On Linux, run this in the download directory and confirm the archive is listed as **OK**.
@@ -100,7 +105,7 @@ sha256sum --ignore-missing -c sha256.txt
 
 ## Manage images offline
 
-In the extracted **1.1.24** folder, open **FentoyLibrary.html** in a desktop browser. Keep the `library` folder next to it. Files stay on your computer, and you can use the library without administrator rights.
+In the extracted **1.1.25** folder, open **FentoyLibrary.html** in a desktop browser. Keep the `library` folder next to it. Files stay on your computer, and you can use the library without administrator rights.
 
 - **Open folder** includes subfolders. You can also drop images and their matching `.sha256` files into the window. Adding a file with the same path replaces its earlier entry.
 - **Check all** processes images one at a time in 4 MiB chunks. You can stop the queue and keep completed results. **Duplicates** finds files with identical SHA-256 digests.
@@ -181,7 +186,7 @@ bash scripts/windows/build_vlnk.sh x64
 python3 scripts/scan_tree.py --git-tracked --text-only
 ```
 
-The [CI workflow](.github/workflows/ci.yml) scans tracked source files, builds Windows executables and checks their manifests. It also builds Linux and LiveCD packages in a CentOS 7 container and scans the unpacked artifacts. The signing job runs on `v*` tags. Release 1.1.24 provides SHA-256 checksums without Sigstore bundles.
+The [CI workflow](.github/workflows/ci.yml) scans tracked source files, builds Windows executables and checks their manifests. It also builds Linux and LiveCD packages in a CentOS 7 container and scans the unpacked artifacts. The signing job runs on `v*` tags. Release 1.1.25 provides SHA-256 checksums without Sigstore bundles.
 
 </details>
 

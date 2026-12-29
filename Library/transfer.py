@@ -19,7 +19,7 @@ class Transfer:
 
     def verify(self):
         if self.stop.is_set():
-            raise ValueError('Paused. Choose Download to resume.')
+            raise ValueError('Paused. Choose the same image or open Recover downloads in the boot Library.')
         self.report('Checking SHA-256…', None)
 
     def run(self, command, size):
@@ -53,7 +53,7 @@ class Transfer:
             proc.wait()
             watcher.join()
         if self.stop.is_set():
-            raise ValueError('Paused. Choose Download to resume.')
+            raise ValueError('Paused. Choose the same image or open Recover downloads in the boot Library.')
         if proc.returncode:
             reason = {3:'Image unavailable at the publisher.', 9:'Insufficient space on the drive.',
                       32:'Checksum failed. Discard the incomplete file and retry.'}
