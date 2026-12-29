@@ -19,6 +19,16 @@ Paste the publisher’s SHA-256 if available. A matching catalog filename keeps 
 
 **Browse web** opens a lightweight text reader. The Rust component extracts headings, paragraphs and links. The Library handles HTTPS and displays the results. Follow a direct ISO link to open the download dialog. The reader processes up to 2 MiB of each page and lists up to 500 entries. Scripts, sign-ins, media and forms are unavailable. Use the catalog for sites that need JavaScript.
 
+## Inside the boot Library
+
+| Featured images | Ultramarine editions |
+| :---: | :---: |
+| [![Featured images in QEMU](../DOC/screenshots/library-boot.png)](../DOC/screenshots/library-boot.png) | [![Ultramarine 45 editions in QEMU](../DOC/screenshots/library-ultramarine.png)](../DOC/screenshots/library-ultramarine.png) |
+
+| Direct ISO download | Text browser |
+| :---: | :---: |
+| [![HTTPS address and optional publisher checksum](../DOC/screenshots/library-link.png)](../DOC/screenshots/library-link.png) | [![Ultramarine download page opened over virtual Ethernet](../DOC/screenshots/library-reader.png)](../DOC/screenshots/library-reader.png) |
+
 ## Troubleshooting
 
 - If the tool is missing, copy the unopened `FentoyLibrary-1.1.24.tar` file from the extracted download to the top level of the USB data partition. This is also the fallback for unsupported mount helpers or older ARM and MIPS web installers. Check existing files before replacing them.

@@ -52,9 +52,11 @@ Boot your USB and open **F5 → Image Library** or press **F8**. An empty USB al
 
 **Have a direct ISO URL?** Select **Download by link** and enter the HTTPS address and optional publisher SHA-256. With no trusted hash, a custom image is marked unverified. **Browse web** opens a small Rust-powered text reader for finding download links on pages that work without JavaScript.
 
-| F5 Tools | Verified download |
+| Boot menu | Image Library |
 | :---: | :---: |
-| [![Image Library in F5 Tools](DOC/screenshots/library-tools.png)](DOC/screenshots/library-tools.png) | [![Verified Alpine Linux download in QEMU](DOC/screenshots/library-verified.png)](DOC/screenshots/library-verified.png) |
+| [![F5 Tools](DOC/screenshots/library-tools.png)](DOC/screenshots/library-tools.png) | [![Featured images](DOC/screenshots/library-boot.png)](DOC/screenshots/library-boot.png) |
+
+[See Ultramarine editions, the download dialog and the browser](Library/README.md#inside-the-boot-library)
 
 Allow **320 MiB** on the USB for the tool plus space for your images. If setup cannot copy the tool, place `FentoyLibrary-1.1.24.tar` at the top level of the USB data partition yourself. Leave it packed. See the [Library guide](Library/README.md) for Wi-Fi, filesystem and installer limitations.
 
