@@ -88,5 +88,15 @@ const imageCatalog = [
     "url": "https://images.fyralabs.com/isos/ultramarine/45/ultramarine-xfce-45-live-anaconda-x86_64.iso",
     "bytes": 3822024704,
     "sha256": "50a181b128225e264107b8fe8483baeee06f7386304b431374e177da48eef7a9"
+  },
+  {
+    "id": "ultramarine-surface",
+    "name": "Ultramarine Surface",
+    "version": "45",
+    "description": "Plasma live installer for supported Intel and AMD Microsoft Surface devices. Use exFAT, NTFS or ext4.",
+    "page": "https://wiki.ultramarine-linux.org/en/anywhere/surface/",
+    "url": "https://images.fyralabs.com/isos/ultramarine/45/ultramarine-surface-45-x86_64.iso",
+    "bytes": 4468537344,
+    "sha256": "28e042b63f24b4ef3f8e424d45d73eb69a48c9ff158c2b4a74e5da05162e6796"
   }
 ];

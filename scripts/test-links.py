@@ -36,7 +36,9 @@ class LinkTests(unittest.TestCase):
 
     def test_pins(self):
         items = tools.catalog()
-        self.assertEqual(len([x for x in items if x['id'].startswith('ultramarine-')]), 4)
+        self.assertEqual([x['id'] for x in items if x['id'].startswith('ultramarine-')],
+                         ['ultramarine-plasma', 'ultramarine-gnome', 'ultramarine-niri',
+                          'ultramarine-xfce', 'ultramarine-surface'])
         for item in items:
             self.assertEqual(links.direct(item['url'], '', items), item)
             with self.assertRaises(ValueError):

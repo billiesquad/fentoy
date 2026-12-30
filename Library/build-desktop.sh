@@ -20,6 +20,7 @@ install -m 755 "$src/bootstrap" "$bootstrap/init"
 install -m 755 "$src/session" "$bootstrap/fentoy-session"
 install -m 644 "$src/desktop.py" "$bootstrap/fentoy-desktop.py"
 install -m 644 "$src/desktop_apps.py" "$bootstrap/fentoy-desktop-apps.py"
+install -m 644 "$src/../INSTALL/library/catalog.js" "$bootstrap/fentoy-catalog.js"
 for name in kmod blkid losetup; do
     command=$(chroot "$root" sh -c "command -v $name")
     real=$(chroot "$root" readlink -f "$command")

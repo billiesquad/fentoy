@@ -2,11 +2,7 @@
 # Called only after a successful install or update. Leave existing files intact.
 set -eu
 name=FentoyDesktop.tar
-digest=671e2d3deaaed4300d9a8c035099e7991b50d657e0d362218497cf3b89289ab1
-test -e "./$name" || test -L "./$name" || exit 0
-test -e "./$name" || test -L "./$name" || exit 0
-test -e "./$name" || test -L "./$name" || exit 0
-test -e "./$name" || test -L "./$name" || exit 0
+digest=10be8e60bfc709d7111f6c8973af94ae85f616f3b9fdb5b9e270ebda67d3c403
 test -e "./$name" || test -L "./$name" || exit 0
 test -f "./$name" && test ! -L "./$name" || exit 1
 disk=$1

@@ -61,6 +61,7 @@ mount -t overlay -o lowerdir=/stage/lower,upperdir=/stage/upper,workdir=/stage/w
 cp /fentoy-session /newroot/opt/library/session || fail 'Could not prepare session startup.'
 cp /fentoy-desktop.py /newroot/opt/library/desktop.py || fail 'Could not prepare the launcher.'
 cp /fentoy-desktop-apps.py /newroot/opt/library/desktop_apps.py || fail 'Could not prepare Firefox integration.'
+cp /fentoy-catalog.js /newroot/opt/library/library/catalog.js || fail 'Could not prepare the image catalog.'
 mkdir -p "/newroot/mnt/$chosen"
 mount --move "/stage/media/$chosen" "/newroot/mnt/$chosen" || fail 'Could not attach the data drive.'
 echo "/dev/$chosen" >/stage/fentoy-boot-device

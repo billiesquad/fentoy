@@ -72,7 +72,7 @@ const {pathToFileURL}=require("node:url");
  await page.click('#catalog');
  const first=page.locator('#utility article').first();
  const catalog=page.locator('#utility article');
- assert.equal(await catalog.count(),9);
+ assert.equal(await catalog.count(),10);
  assert.deepEqual((await catalog.locator('h3').allTextContents()).slice(0,5).map(s=>s.split(' ')[0]),
                   ['Raye','Ubuntu','Debian','Arch','Alpine']);
  assert.equal(await first.locator('button').isDisabled(),true);

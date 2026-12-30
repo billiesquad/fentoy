@@ -6,6 +6,7 @@ To add the optional desktop, copy the unopened `FentoyDesktop.tar` file to the t
 
 - **Firefox** runs Firefox ESR. Use its tabs, address bar, and regular download manager. When the boot USB’s ISO folder is writable by the live user, Firefox defaults to that folder. If it cannot write there, it uses the temporary Downloads folder and shows a notice. Files in that folder disappear at restart.
 - **Image Library** uses aria2c and verifies catalog image checksums. Use this tool to resume its partial transfers or download an ISO with a supplied SHA-256. Files downloaded through Firefox can be checked in USB Doctor.
+- **Ultramarine 45** includes **Ultramarine Surface** for supported x86-64 Microsoft Surface models. The download is 4.47 GB and exceeds the FAT32 file size limit. Check your model in the [Ultramarine Surface guide](https://wiki.ultramarine-linux.org/en/anywhere/surface/). [See the catalog in QEMU](../DOC/screenshots/desktop-surface.png).
 - **USB Doctor** checks the layout, free space, and boot files without repairing the drive. It can verify ISO checksums and export a report. **Terminal** opens an unprivileged shell.
 - **Raye Linux edition** applies the violet theme and opens the Raye download page by default. Download the Raye ISO separately.
 
