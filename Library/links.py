@@ -71,7 +71,7 @@ def partial_path(folder, item):
     return folder / (item['filename'] + '.' + key + '.part')
 
 
-def download(item, folder, binary, transfer, tools):
+def download(item, folder, transfer, tools):
     target = folder / item['filename']
     expected = item['sha256']
     size = item['bytes']
@@ -87,13 +87,7 @@ def download(item, folder, binary, transfer, tools):
     if have > size or shutil.disk_usage(folder).free < size - have:
         raise ValueError('Check available space and the size of the partial file.')
     if have < size or control.exists():
-        command = [str(binary), '--no-conf=true', '--continue=true', '--file-allocation=none',
-                   '--allow-overwrite=false', '--auto-file-renaming=false', '--check-certificate=true',
-                   '--max-tries=3', '--max-connection-per-server=4', '--split=4',
-                   '--dir=' + str(folder), '--out=' + partial.name]
-        if expected:
-            command.append('--checksum=sha-256=' + expected)
-        transfer.run(command + [item['url']], size)
+        transfer.acquire(item['url'],partial,size,expected)
     if control.exists() or partial.is_symlink() or partial.stat().st_size != size:
         raise ValueError('Incomplete download. Choose the same link to resume.')
     transfer.verify()
@@ -114,6 +108,4 @@ def download(item, folder, binary, transfer, tools):
     if expected:
         with sidecar.open('x', encoding='ascii') as f:
             f.write(actual + '  ' + target.name + '\n')
-    if hasattr(os, 'sync'):
-        os.sync()
     return str(target)

@@ -393,7 +393,7 @@ int fentoy_fill_gpt(uint64_t size, uint64_t reserve, int align4k, FENTOY_GPT_INF
         ReservedSector += reserve / 512;
     }
 
-    Part1SectorCount = DiskSectorCount - ReservedSector - (FENTOYEFI_PART_BYTES / 512) - 2048;
+    Part1SectorCount = DiskSectorCount - ReservedSector - ((FENTOYEFI_PART_BYTES + FENTOYDESK_PART_BYTES) / 512) - 2048;
 
     ModSectorCount = (Part1SectorCount % 8);
     if (ModSectorCount)
@@ -444,6 +444,13 @@ int fentoy_fill_gpt(uint64_t size, uint64_t reserve, int align4k, FENTOY_GPT_INF
     Table[1].LastLBA = Table[1].StartLBA + FENTOYEFI_PART_BYTES / 512 - 1;
     Table[1].Attr = 0x8000000000000000ULL;
     fentoy_fill_gpt_partname(Table[1].Name, "FENTOYEFI");
+
+    memcpy(&Table[2].PartType, &WindowsDataPartType, sizeof(fentoy_guid));
+    fentoy_gen_preudo_uuid(&Table[2].PartGuid);
+    Table[2].StartLBA = Table[1].LastLBA + 1;
+    Table[2].LastLBA = Table[2].StartLBA + FENTOYDESK_PART_BYTES / 512 - 1;
+    Table[2].Attr = FENTOYDESK_PART_ATTR;
+    fentoy_fill_gpt_partname(Table[2].Name, "FENTOYDESK");
 
 #if 0
 	memcpy(&(Table[2].PartType), &BiosGrubPartType, sizeof(fentoy_guid));
@@ -559,7 +566,7 @@ int fentoy_fill_mbr(uint64_t size, uint64_t reserve, int align4k, MBR_HEAD *pMBR
 
     //Part1
     PartStartSector = FENTOYIMG_PART_START_SECTOR;
-	PartSectorCount = DiskSectorCount - ReservedSector - FENTOYEFI_PART_BYTES / 512 - PartStartSector;
+	PartSectorCount = DiskSectorCount - ReservedSector - (FENTOYEFI_PART_BYTES + FENTOYDESK_PART_BYTES) / 512 - PartStartSector;
     FentoyFillMBRLocation(size, PartStartSector, PartSectorCount, pMBR->PartTbl);
 
     pMBR->PartTbl[0].Active = 0x80; // bootable
@@ -572,6 +579,11 @@ int fentoy_fill_mbr(uint64_t size, uint64_t reserve, int align4k, MBR_HEAD *pMBR
 
     pMBR->PartTbl[1].Active = 0x00; 
     pMBR->PartTbl[1].FsFlag = 0xEF; // EFI System Partition
+
+    FentoyFillMBRLocation(size, PartStartSector + PartSectorCount,
+                         FENTOYDESK_PART_BYTES / 512, pMBR->PartTbl + 2);
+    pMBR->PartTbl[2].Active = 0;
+    pMBR->PartTbl[2].FsFlag = FENTOYDESK_MBR_TYPE;
 
     pMBR->Byte55 = 0x55;
     pMBR->ByteAA = 0xAA;

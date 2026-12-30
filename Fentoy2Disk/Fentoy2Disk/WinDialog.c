@@ -1048,15 +1048,84 @@ static BOOL InitDialog(HWND hWnd, WPARAM wParam, LPARAM lParam)
     return TRUE;
 }
 
+/* Keep the verified image open through installation so its path cannot be
+ * replaced while the target disk is being prepared. */
+#define DESKTOP_IMAGE L"FentoyDesktop.img"
+#define DESKTOP_BYTES ((DWORD)(FENTOY_DESKTOP_SECTORS * 512))
+
+HANDLE OpenDesktopImage(void)
+{
+    static const BYTE expected[32] = {
+        0x28,0xe7,0x2f,0x9d,0xcf,0xcf,0xd9,0x12,0x9f,0x28,0xbe,0xeb,0x3b,0x95,0x7b,0x65,
+        0x0f,0xa6,0xf3,0x4f,0xc1,0x54,0x16,0x65,0xeb,0x59,0xd3,0xd3,0x0d,0x83,0x99,0xa4
+    };
+    BY_HANDLE_FILE_INFORMATION info;
+    HCRYPTPROV provider = 0;
+    HCRYPTHASH hash = 0;
+    BYTE digest[32], *buffer = NULL;
+    DWORD length = sizeof(digest), total = 0, count;
+    BOOL valid = FALSE;
+    HANDLE image = CreateFileW(DESKTOP_IMAGE, GENERIC_READ, FILE_SHARE_READ, NULL,
+                               OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (image == INVALID_HANDLE_VALUE) goto done;
+    if (!GetFileInformationByHandle(image, &info) || info.nFileSizeHigh ||
+        info.nFileSizeLow != DESKTOP_BYTES || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        goto done;
+    buffer = malloc(SIZE_1MB);
+    if (!buffer || !CryptAcquireContextW(&provider, NULL, NULL, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) ||
+        !CryptCreateHash(provider, CALG_SHA_256, 0, 0, &hash))
+        goto done;
+    while (total < DESKTOP_BYTES)
+    {
+        if (!ReadFile(image, buffer, SIZE_1MB, &count, NULL) || count != SIZE_1MB ||
+            !CryptHashData(hash, buffer, count, 0))
+            goto done;
+        total += count;
+    }
+    valid = CryptGetHashParam(hash, HP_HASHVAL, digest, &length, 0) &&
+            length == sizeof(expected) && !memcmp(digest, expected, length);
+done:
+    if (hash) CryptDestroyHash(hash);
+    if (provider) CryptReleaseContext(provider, 0);
+    free(buffer);
+    if (valid) return image;
+    if (image != INVALID_HANDLE_VALUE) CloseHandle(image);
+    Log("Desktop image missing or invalid. Extract the complete installer archive.");
+    return INVALID_HANDLE_VALUE;
+}
+
+BOOL WriteDesktopImage(HANDLE image, HANDLE drive, UINT64 sector)
+{
+    LARGE_INTEGER start, zero = {0};
+    DWORD offset, count, written;
+    BOOL ok = FALSE;
+    BYTE *data = VirtualAlloc(NULL, SIZE_1MB, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (!data) return FALSE;
+    start.QuadPart = sector * 512;
+    if (!SetFilePointerEx(image, zero, NULL, FILE_BEGIN) ||
+        !SetFilePointerEx(drive, start, NULL, FILE_BEGIN))
+        goto done;
+    for (offset = 0; offset < DESKTOP_BYTES; offset += SIZE_1MB)
+    {
+        if (!ReadFile(image, data, SIZE_1MB, &count, NULL) || count != SIZE_1MB ||
+            !WriteFile(drive, data, count, &written, NULL) || written != count)
+            goto done;
+    }
+    ok = FlushFileBuffers(drive);
+done:
+    VirtualFree(data, 0, MEM_RELEASE);
+    return ok;
+}
+
 /* Copy the optional, versioned F8 payload only to the selected disk's first
  * data volume. Never replace a file or follow a reparse point on the USB. */
-#define LIBRARY_FILE L"FentoyDesktop.tar"
-#define LIBRARY_SIZE 568801280
+#define LIBRARY_FILE L"FentoyLibrary-0.1.0.dat"
+#define LIBRARY_SIZE 315555840
 static BOOL LibraryDigest(HANDLE file, BYTE *buf, BOOL copy, HANDLE dest)
 {
     static const BYTE expected[32] = {
-        0x10,0xbe,0x8e,0x60,0xbf,0xc7,0x09,0xd7,0x11,0x1f,0x6c,0x89,0x73,0xaf,0x94,0xae,
-        0x85,0xf6,0x16,0xf3,0xb9,0xfd,0xb5,0xb9,0xe2,0x70,0xeb,0xda,0x67,0xd3,0xc4,0x03
+        0x28,0xe7,0x2f,0x9d,0xcf,0xcf,0xd9,0x12,0x9f,0x28,0xbe,0xeb,0x3b,0x95,0x7b,0x65,
+        0x0f,0xa6,0xf3,0x4f,0xc1,0x54,0x16,0x65,0xeb,0x59,0xd3,0xd3,0x0d,0x83,0x99,0xa4
     };
     HCRYPTPROV provider = 0;
     HCRYPTHASH hash = 0;
@@ -1097,7 +1166,7 @@ BOOL InstallBootLibrary(int drive)
 
     src = CreateFileW(LIBRARY_FILE, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
                       FILE_FLAG_SEQUENTIAL_SCAN | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
-    if (src == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
+    if (src == INVALID_HANDLE_VALUE) return FALSE;
     buf = malloc(1024 * 1024);
     if (!buf) goto done;
     for (retry = 0; retry < 10; retry++)
@@ -1144,9 +1213,9 @@ done:
 static void SetupBootLibrary(int drive)
 {
     if (!InstallBootLibrary(drive))
-        MessageBoxW(g_DialogHwnd, L"The USB boot files are ready, but Desktop setup failed.\n"
+        MessageBoxW(g_DialogHwnd, L"The USB boot files are ready, but F8 Library setup failed.\n"
                     L"Check free space and copy " LIBRARY_FILE L" to the USB data partition. "
-                    L"Check any existing file before replacing it.", L"Fentoy Desktop", MB_OK | MB_ICONWARNING);
+                    L"Check any existing file before replacing it.", L"Fentoy Library", MB_OK | MB_ICONWARNING);
 }
 
 
@@ -1491,7 +1560,7 @@ static void OnInstallBtnClick(void)
 	SizeInMB = (int)(pPhyDrive->SizeInBytes / 1024 / 1024);
 	Log("SpaceMB:%d SizeInMB:%d", SpaceMB, SizeInMB);
 
-	if (SizeInMB <= SpaceMB || (SizeInMB - SpaceMB) <= (FENTOY_EFI_PART_SIZE / SIZE_1MB))
+	if (SizeInMB <= SpaceMB || (SizeInMB - SpaceMB) < 545)
 	{
 		MessageBox(g_DialogHwnd, _G(STR_SPACE_VAL_INVALID), _G(STR_ERROR), MB_OK | MB_ICONERROR);
 		Log("Invalid space value ...");
@@ -1914,30 +1983,8 @@ out:
 
 static void OnPartResize(void)
 {
-    PHY_DRIVE_INFO* pPhyDrive = NULL;
-
-	if (g_ThreadHandle)
-	{
-		Log("Another thread is runing");
-		return;
-	}
-
-    if (!PartResizePreCheck(&pPhyDrive))
-    {
-        Log("#### Part Resize PreCheck Failed ####");
-        MessageBox(g_DialogHwnd, _G(STR_PART_RESIZE_UNSUPPORTED), _G(STR_WARNING), MB_OK | MB_ICONWARNING);
-        return;
-    }
-
-    if (MessageBox(g_DialogHwnd, _G(STR_PART_RESIZE_TIP), _G(STR_INFO), MB_YESNO | MB_ICONQUESTION) != IDYES)
-    {
-        return;
-    }
-
-    EnableWindow(g_BtnInstallHwnd, FALSE);
-    EnableWindow(g_BtnUpdateHwnd, FALSE);
-
-    g_ThreadHandle = CreateThread(NULL, 0, PartResizeThread, (LPVOID)pPhyDrive, 0, NULL);
+    MessageBoxW(g_DialogHwnd, L"The dedicated Desktop partition requires a fresh install. "
+                L"Back up your files before reinstalling.", L"Fentoy Desktop", MB_OK | MB_ICONINFORMATION);
 }
 
 static void OnClearFentoy(void)

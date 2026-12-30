@@ -493,7 +493,7 @@ int FentoyCLIMain(int argc, char** argv)
     {
         if (CliCfg.NonDest)
         {
-            ret = Fentoy_CLI_NonDestInstall(pDrvInfo, &CliCfg);
+            Log("The dedicated Desktop partition requires a fresh install.");
         }
         else
         {
@@ -513,8 +513,9 @@ int FentoyCLIMain(int argc, char** argv)
         ret = Fentoy_CLI_Update(pDrvInfo, &CliCfg);
     }
 
+
     if (ret == 0 && !InstallBootLibrary(pDrvInfo->PhyDrive))
-        Log("Copy FentoyDesktop.tar to the USB data partition for the desktop.");
+        Log("Copy FentoyLibrary-0.1.0.dat to the USB data partition for F8.");
 
 end:
     CHECK_FREE(pDrvInfo);

@@ -22,6 +22,23 @@ def remember(folder, item):
         json.dump({key: item[key] for key in ('url', 'sha256', 'bytes')}, stream)
 
 
+def partial_path(folder, item):
+    if item['id'] == 'link':
+        return links.partial_path(folder, item)
+    return (folder / item['filename']).with_suffix('.iso.part')
+
+
+def discard(folder, item):
+    partial = partial_path(folder, item)
+    paths = (partial, Path(str(partial) + '.aria2'),
+             partial.with_suffix('.resume.json'), partial.with_suffix('.http-etag'))
+    for path in paths:
+        if path.is_symlink() or (path.exists() and not regular(path)):
+            raise ValueError('Unsafe partial file. Nothing removed.')
+    for path in paths:
+        path.unlink(missing_ok=True)
+
+
 def find(folder, catalog):
     if not folder.exists():
         return []

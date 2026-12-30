@@ -271,6 +271,7 @@ format_fentoy_disk_mbr() {
         part1_end_sector=$(expr $sector_num - $FENTOY_SECTOR_NUM - 1)
     fi
     
+    part1_end_sector=$((part1_end_sector - ${DESKTOP_SECTORS:-0}))
     part2_start_sector=$(expr $part1_end_sector + 1)
     
     modsector=$(expr $part2_start_sector % 8)
@@ -282,7 +283,9 @@ format_fentoy_disk_mbr() {
     
     part2_end_sector=$(expr $part2_start_sector + $FENTOY_SECTOR_NUM - 1)
 
-    export part2_start_sector
+    desktop_start_sector=$((part2_end_sector + 1))
+    desktop_end_sector=$((part2_end_sector + ${DESKTOP_SECTORS:-0}))
+    export part2_start_sector desktop_start_sector
 
     vtdebug "part1_start_sector=$part1_start_sector  part1_end_sector=$part1_end_sector"
     vtdebug "part2_start_sector=$part2_start_sector  part2_end_sector=$part2_end_sector"
@@ -302,18 +305,38 @@ format_fentoy_disk_mbr() {
     
     if [ "$PARTTOOL" = "parted" ]; then
         vtdebug "format disk by parted ..."
+        if [ -n "${DESKTOP_SECTORS:-}" ]; then
+            set -- mkpart primary fat32 "$desktop_start_sector" "$desktop_end_sector"
+        else
+            set --
+        fi
         parted -a none --script $DISK \
             mklabel msdos \
             unit s \
             mkpart primary ntfs $part1_start_sector $part1_end_sector \
             mkpart primary fat16 $part2_start_sector $part2_end_sector \
+            "$@" \
             set 1 boot on \
-            quit
+            quit || return 1
 
         sync
         echo -en '\xEF' | dd of=$DISK conv=fsync bs=1 count=1 seek=466 > /dev/null 2>&1
+        if [ -n "${DESKTOP_SECTORS:-}" ]; then
+            printf '\034' | dd of="$DISK" conv=fsync bs=1 count=1 seek=482 status=none || return 1
+        fi
     else
     vtdebug "format disk by fdisk ..."
+    desktop_fdisk=
+    if [ -n "${DESKTOP_SECTORS:-}" ]; then
+        desktop_fdisk="n
+p
+3
+$desktop_start_sector
+$desktop_end_sector
+t
+3
+1c"
+    fi
     
 fdisk $DISK >>./log.txt 2>&1 <<EOF
 o
@@ -333,7 +356,8 @@ t
 t
 2
 ef
-a
+${desktop_fdisk:+$desktop_fdisk
+}a
 1
 w
 EOF
@@ -409,6 +433,7 @@ format_fentoy_disk_gpt() {
         part1_end_sector=$(expr $sector_num - $FENTOY_SECTOR_NUM - 34)
     fi
     
+    part1_end_sector=$((part1_end_sector - ${DESKTOP_SECTORS:-0}))
     part2_start_sector=$(expr $part1_end_sector + 1)
     
     modsector=$(expr $part2_start_sector % 8)
@@ -420,7 +445,9 @@ format_fentoy_disk_gpt() {
     
     part2_end_sector=$(expr $part2_start_sector + $FENTOY_SECTOR_NUM - 1)
 
-    export part2_start_sector
+    desktop_start_sector=$((part2_end_sector + 1))
+    desktop_end_sector=$((part2_end_sector + ${DESKTOP_SECTORS:-0}))
+    export part2_start_sector desktop_start_sector
 
     vtdebug "part1_start_sector=$part1_start_sector  part1_end_sector=$part1_end_sector"
     vtdebug "part2_start_sector=$part2_start_sector  part2_end_sector=$part2_end_sector"
@@ -440,21 +467,27 @@ format_fentoy_disk_gpt() {
     
     vtdebug "format disk by parted ..."
     
-    if [ "$TOOLDIR" != "aarch64" ]; then
-        fentoy_set_efi_type="set 2 msftdata on"
-    fi    
     
+    if [ -n "${DESKTOP_SECTORS:-}" ]; then
+        set -- mkpart FENTOYDESK fat32 "$desktop_start_sector" "$desktop_end_sector"
+    else
+        set --
+    fi
     parted -a none --script $DISK \
         mklabel gpt \
         unit s \
         mkpart Fentoy ntfs $part1_start_sector $part1_end_sector \
         mkpart FENTOYEFI fat16 $part2_start_sector $part2_end_sector \
-        $fentoy_set_efi_type \
-        quit
+        "$@" \
+        quit || return 1
+
+    if [ "$TOOLDIR" != "aarch64" ]; then
+        parted -s "$DISK" set 2 msftdata on >/dev/null 2>&1 || true
+    fi
 
     sync
     
-    fentoycli gpt -f $DISK
+    fentoycli gpt -f "$DISK" || return 1
     sync
 
     udevadm trigger --name-match=$DISK >/dev/null 2>&1

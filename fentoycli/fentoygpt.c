@@ -152,6 +152,7 @@ int fentoygpt_main(int argc, char **argv)
     int fd;
     UINT64 DiskSize;
     CHAR16 *Name = NULL;
+    int changed = 0;
     FENTOY_GPT_INFO *pMainGptInfo = NULL;
     FENTOY_BK_GPT_INFO *pBackGptInfo = NULL;
 
@@ -176,7 +177,15 @@ int fentoygpt_main(int argc, char **argv)
         return 1;
     }
 
-    read(fd, pMainGptInfo, sizeof(FENTOY_GPT_INFO));
+    if (read(fd, pMainGptInfo, sizeof(FENTOY_GPT_INFO)) != sizeof(FENTOY_GPT_INFO) ||
+        memcmp(pMainGptInfo->Head.Signature, "EFI PART", 8) ||
+        pMainGptInfo->Head.Length != 92)
+    {
+        free(pMainGptInfo);
+        free(pBackGptInfo);
+        close(fd);
+        return 1;
+    }
     
     if (argv[1][0] == '-' && argv[1][1] == 'd')
     {
@@ -185,31 +194,57 @@ int fentoygpt_main(int argc, char **argv)
     else
     {
         DiskSize = lseek(fd, 0, SEEK_END);
-        lseek(fd, DiskSize - 33 * 512, SEEK_SET);
-        read(fd, pBackGptInfo, sizeof(FENTOY_BK_GPT_INFO));
+        if (DiskSize < 67 * 512 || lseek(fd, DiskSize - 33 * 512, SEEK_SET) < 0 ||
+            read(fd, pBackGptInfo, sizeof(FENTOY_BK_GPT_INFO)) != sizeof(FENTOY_BK_GPT_INFO) ||
+            memcmp(pBackGptInfo->Head.Signature, "EFI PART", 8) ||
+            pBackGptInfo->Head.Length != 92)
+        {
+            free(pMainGptInfo);
+            free(pBackGptInfo);
+            close(fd);
+            return 1;
+        }
 
+        static const CHAR16 esp_name[] = {'F','E','N','T','O','Y','E','F','I',0};
+        static const CHAR16 desk_name[] = {'F','E','N','T','O','Y','D','E','S','K',0};
         Name = pMainGptInfo->PartTbl[1].Name;
-        if (Name[0] == 'V' && Name[1] == 'T' && Name[2] == 'O' && Name[3] == 'Y')
+        if (!memcmp(Name, esp_name, sizeof(esp_name)) ||
+            (Name[0] == 'V' && Name[1] == 'T' && Name[2] == 'O' && Name[3] == 'Y'))
         {
             if (pMainGptInfo->PartTbl[1].Attr != FENTOY_EFI_PART_ATTR)
-            {                
+            {
                 pMainGptInfo->PartTbl[1].Attr = FENTOY_EFI_PART_ATTR;
-                pMainGptInfo->Head.PartTblCrc = FentoyCrc32(pMainGptInfo->PartTbl, sizeof(pMainGptInfo->PartTbl));
-                pMainGptInfo->Head.Crc = 0;
-                pMainGptInfo->Head.Crc = FentoyCrc32(&pMainGptInfo->Head, pMainGptInfo->Head.Length);
-
-                pBackGptInfo->PartTbl[1].Attr = FENTOY_EFI_PART_ATTR;
-                pBackGptInfo->Head.PartTblCrc = FentoyCrc32(pBackGptInfo->PartTbl, sizeof(pBackGptInfo->PartTbl));
-                pBackGptInfo->Head.Crc = 0;
-                pBackGptInfo->Head.Crc = FentoyCrc32(&pBackGptInfo->Head, pBackGptInfo->Head.Length);
-
-                lseek(fd, 512, SEEK_SET);
-                write(fd, (UINT8 *)pMainGptInfo + 512, sizeof(FENTOY_GPT_INFO) - 512);
-
-                lseek(fd, DiskSize - 33 * 512, SEEK_SET);
-                write(fd, pBackGptInfo, sizeof(FENTOY_BK_GPT_INFO));
-
-                fsync(fd);
+                changed = 1;
+            }
+            if (!memcmp(pMainGptInfo->PartTbl[2].Name, desk_name, sizeof(desk_name)) &&
+                pMainGptInfo->PartTbl[2].StartLBA == pMainGptInfo->PartTbl[1].LastLBA + 1 &&
+                pMainGptInfo->PartTbl[2].LastLBA - pMainGptInfo->PartTbl[2].StartLBA + 1 == 983040 &&
+                pMainGptInfo->PartTbl[2].Attr != 0xC000000000000000ULL)
+            {
+                pMainGptInfo->PartTbl[2].PartType = pMainGptInfo->PartTbl[0].PartType;
+                pMainGptInfo->PartTbl[2].Attr = 0xC000000000000000ULL;
+                changed = 1;
+            }
+        }
+        if (changed)
+        {
+            memcpy(pBackGptInfo->PartTbl, pMainGptInfo->PartTbl, sizeof(pMainGptInfo->PartTbl));
+            pMainGptInfo->Head.PartTblCrc = FentoyCrc32(pMainGptInfo->PartTbl, sizeof(pMainGptInfo->PartTbl));
+            pMainGptInfo->Head.Crc = 0;
+            pMainGptInfo->Head.Crc = FentoyCrc32(&pMainGptInfo->Head, pMainGptInfo->Head.Length);
+            pBackGptInfo->Head.PartTblCrc = pMainGptInfo->Head.PartTblCrc;
+            pBackGptInfo->Head.Crc = 0;
+            pBackGptInfo->Head.Crc = FentoyCrc32(&pBackGptInfo->Head, pBackGptInfo->Head.Length);
+            if (lseek(fd, DiskSize - 33 * 512, SEEK_SET) < 0 ||
+                write(fd, pBackGptInfo, sizeof(FENTOY_BK_GPT_INFO)) != sizeof(FENTOY_BK_GPT_INFO) ||
+                lseek(fd, 512, SEEK_SET) < 0 ||
+                write(fd, (UINT8 *)pMainGptInfo + 512, sizeof(FENTOY_GPT_INFO) - 512) != sizeof(FENTOY_GPT_INFO) - 512 ||
+                fsync(fd))
+            {
+                free(pMainGptInfo);
+                free(pBackGptInfo);
+                close(fd);
+                return 1;
             }
         }
     }

@@ -59,10 +59,29 @@ def show_recovery(app):
         win.destroy()
         app.start(item)
 
+    def discard():
+        selected = names.curselection()
+        if not selected:
+            return
+        item = items[selected[0]]
+        if not messagebox.askyesno('Discard partial download', f'Discard {item["name"]} and its resume information?',
+                                   default='no', parent=win):
+            return
+        go.config(state='disabled')
+        remove.config(state='disabled')
+        status.config(text='Removing partial files…')
+
+        def work():
+            recovery.discard(live.destination(*target), item)
+            return scan()
+
+        app.background(work, scanned)
+
     def scanned(result, error):
         if not win.winfo_exists():
             return
-        items.extend(result or ())
+        names.delete(0, 'end')
+        items[:] = result or ()
         for item in items:
             names.insert('end', '{}   ·   {:.0f} MiB   ·   {}'.format(
                 item['name'], item['bytes'] / 1048576, urlsplit(item['url']).hostname))
@@ -70,6 +89,7 @@ def show_recovery(app):
             names.selection_set(0)
             names.focus_set()
             go.config(state='normal')
+            remove.config(state='normal')
         status.config(text=error or ('Select a transfer to resume.' if items else
                                      'No resumable downloads were found on this USB.'))
     note(win, 'For older custom links or links with query strings, enter the original URL and checksum again.')
@@ -77,6 +97,9 @@ def show_recovery(app):
     go = button(win, 'Resume', resume, True)
     go.config(state='disabled')
     go.pack(side='right', pady=(8, 0))
+    remove = button(win, 'Discard partial', discard)
+    remove.config(state='disabled')
+    remove.pack(side='right', padx=8, pady=(8, 0))
     win.bind('<Return>', lambda _: resume())
     app.background(scan, scanned)
 

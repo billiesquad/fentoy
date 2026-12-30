@@ -19,6 +19,7 @@
  *
  */
  
+#include <io.h>
 #include <windows.h>
 #include <time.h>
 #include <winternl.h>
@@ -1741,10 +1742,15 @@ int InstallFentoy2FileImage(PHY_DRIVE_INFO *pPhyDrive, int PartStyle)
     FENTOY_GPT_INFO *pGptInfo = NULL;
     FENTOY_GPT_HDR *pBkGptHdr = NULL;
     FILE *fp = NULL;
+    HANDLE desktop = INVALID_HANDLE_VALUE;
 
     Log("InstallFentoy2FileImage %s PhyDrive%d <<%s %s %dGB>>",
         PartStyle ? "GPT" : "MBR", pPhyDrive->PhyDrive, pPhyDrive->VendorId, pPhyDrive->ProductId,
         GetHumanReadableGBSize(pPhyDrive->SizeInBytes));
+
+    if (pPhyDrive->SizeInBytes / SIZE_1MB < (UINT64)GetReservedSpaceInMB() + 545) goto End;
+    desktop = OpenDesktopImage();
+    if (desktop == INVALID_HANDLE_VALUE) goto End;
 
     PROGRESS_BAR_SET_POS(PT_LOCK_FOR_CLEAN);
 
@@ -1784,7 +1790,7 @@ int InstallFentoy2FileImage(PHY_DRIVE_INFO *pPhyDrive, int PartStyle)
 
         pGptInfo = (FENTOY_GPT_INFO *)pData;
         memset(pGptInfo, 0, sizeof(FENTOY_GPT_INFO));
-        FentoyFillGpt(pPhyDrive->SizeInBytes, pGptInfo);
+        if (FentoyFillGpt(pPhyDrive->SizeInBytes, pGptInfo, TRUE)) goto End;
 
         pBkGptPartTbl = pData + SIZE_1MB + FENTOY_EFI_PART_SIZE;
         memset(pBkGptPartTbl, 0, 33 * 512);
@@ -1805,7 +1811,7 @@ int InstallFentoy2FileImage(PHY_DRIVE_INFO *pPhyDrive, int PartStyle)
         memset(pData, 0, 512);
 
         pMBR = (MBR_HEAD *)pData;
-        FentoyFillMBR(pPhyDrive->SizeInBytes, pMBR, PartStyle, 0x07);
+        if (FentoyFillMBR(pPhyDrive->SizeInBytes, pMBR, PartStyle, 0x07, TRUE)) goto End;
         Part1StartSector = pMBR->PartTbl[0].StartSectorId;
         Part1SectorCount = pMBR->PartTbl[0].SectorCount;
         Part2StartSector = pMBR->PartTbl[1].StartSectorId;
@@ -1821,6 +1827,7 @@ int InstallFentoy2FileImage(PHY_DRIVE_INFO *pPhyDrive, int PartStyle)
         goto End;
     }
 
+    rc = 1;
     PROGRESS_BAR_SET_POS(PT_WRITE_FENTOY_START + 28);
     memset(g_part_img_buf, 0, sizeof(g_part_img_buf));
     unxz(ImgBuf, Len, NULL, NULL, pData + SIZE_1MB, &dataLen, unxz_error);
@@ -1854,7 +1861,7 @@ int InstallFentoy2FileImage(PHY_DRIVE_INFO *pPhyDrive, int PartStyle)
     data_offset += pSegment[0].sector_num * 512;
 
     disk_io_set_param(INVALID_HANDLE_VALUE, Part1StartSector + Part1SectorCount);// include the 2048 sector gap
-    disk_io_set_imghook(fp, pSegment + 1, VTSI_IMG_MAX_SEG - 1, data_offset);
+    disk_io_set_imghook(fp, pSegment + 1, VTSI_IMG_MAX_SEG - 4, data_offset);
 
     Log("Formatting part1 exFAT ...");
     if (0 != FormatPart1exFAT(pPhyDrive->SizeInBytes))
@@ -1877,6 +1884,23 @@ int InstallFentoy2FileImage(PHY_DRIVE_INFO *pPhyDrive, int PartStyle)
     pSegment[segnum].data_offset = data_offset;
     data_offset += pSegment[segnum].sector_num * 512;
     segnum++;
+
+    Log("Writing Desktop partition data ...");
+    if (fflush(fp) || !WriteDesktopImage(desktop, (HANDLE)_get_osfhandle(_fileno(fp)), data_offset / 512))
+    {
+        rc = 1;
+        goto End;
+    }
+    pSegment[segnum].disk_start_sector = Part2StartSector + FENTOY_EFI_PART_SIZE / 512;
+    pSegment[segnum].sector_num = FENTOY_DESKTOP_SECTORS;
+    pSegment[segnum].data_offset = data_offset;
+    data_offset += FENTOY_DESKTOP_SECTORS * 512;
+    segnum++;
+    if (_fseeki64(fp, data_offset, SEEK_SET))
+    {
+        rc = 1;
+        goto End;
+    }
 
     if (PartStyle)
     {
@@ -1931,12 +1955,15 @@ int InstallFentoy2FileImage(PHY_DRIVE_INFO *pPhyDrive, int PartStyle)
 
     fwrite(pImgFooter, 1, sizeof(VTSI_FOOTER), fp);
     fclose(fp);
+    fp = NULL;
 
     Log("Writing Fentoy image file finished, the file size should be %llu .", data_offset + 512 + ((dataLen + 511) / 512 * 512));
 
     rc = 0;
 
 End:
+    if (desktop != INVALID_HANDLE_VALUE) CloseHandle(desktop);
+    if (fp) fclose(fp);
 
     PROGRESS_BAR_SET_POS(PT_MOUNT_VOLUME);
     PROGRESS_BAR_SET_POS(PT_REFORMAT_FINISH);
@@ -1956,7 +1983,7 @@ int InstallFentoy2PhyDrive(PHY_DRIVE_INFO *pPhyDrive, int PartStyle, int TryId)
     int rc = 0;
     int state = 0;
     BOOL ReformatOK;
-    HANDLE hDrive;
+    HANDLE hDrive, desktop;
     DWORD dwSize;
     BOOL bRet;
     CHAR MountDrive;
@@ -1977,9 +2004,21 @@ int InstallFentoy2PhyDrive(PHY_DRIVE_INFO *pPhyDrive, int PartStyle, int TryId)
         GetHumanReadableGBSize(pPhyDrive->SizeInBytes));
 	Log("#####################################################");
 
+    UINT64 reserve = (UINT64)GetReservedSpaceInMB() * SIZE_1MB;
+    if (reserve >= pPhyDrive->SizeInBytes ||
+        pPhyDrive->SizeInBytes - reserve < FENTOY_DESKTOP_SECTORS * 512 + 65ULL * SIZE_1MB)
+    {
+        Log("The disk needs at least 545 MiB beyond the reserved space.");
+        return 1;
+    }
+
+    desktop = OpenDesktopImage();
+    if (desktop == INVALID_HANDLE_VALUE) return 1;
+
     if (PartStyle)
     {
         pGptInfo = malloc(sizeof(FENTOY_GPT_INFO));
+        if (!pGptInfo) { CloseHandle(desktop); return 1; }
         memset(pGptInfo, 0, sizeof(FENTOY_GPT_INFO));
     }
 
@@ -1987,7 +2026,7 @@ int InstallFentoy2PhyDrive(PHY_DRIVE_INFO *pPhyDrive, int PartStyle, int TryId)
 
     if (PartStyle)
     {
-        FentoyFillGpt(pPhyDrive->SizeInBytes, pGptInfo);
+        FentoyFillGpt(pPhyDrive->SizeInBytes, pGptInfo, TRUE);
         Part1StartSector = pGptInfo->PartTbl[0].StartLBA;
         Part1SectorCount = pGptInfo->PartTbl[0].LastLBA - Part1StartSector + 1;
         Part2StartSector = pGptInfo->PartTbl[1].StartLBA;
@@ -1999,7 +2038,7 @@ int InstallFentoy2PhyDrive(PHY_DRIVE_INFO *pPhyDrive, int PartStyle, int TryId)
             FsFlag = 0x0C;
         }
 
-        FentoyFillMBR(pPhyDrive->SizeInBytes, &MBR, PartStyle, FsFlag);
+        FentoyFillMBR(pPhyDrive->SizeInBytes, &MBR, PartStyle, FsFlag, TRUE);
         Part1StartSector = MBR.PartTbl[0].StartSectorId;
         Part1SectorCount = MBR.PartTbl[0].SectorCount;
         Part2StartSector = MBR.PartTbl[1].StartSectorId;
@@ -2012,6 +2051,7 @@ int InstallFentoy2PhyDrive(PHY_DRIVE_INFO *pPhyDrive, int PartStyle, int TryId)
     {
         Log("Failed to open physical disk");
         free(pGptInfo);
+        CloseHandle(desktop);
         return 1;
     }
 
@@ -2119,6 +2159,14 @@ int InstallFentoy2PhyDrive(PHY_DRIVE_INFO *pPhyDrive, int PartStyle, int TryId)
         goto End;
     }
 
+    Log("Writing dedicated Desktop partition ...");
+    if (!WriteDesktopImage(desktop, hDrive, Part2StartSector + FENTOY_EFI_PART_SIZE / 512))
+    {
+        Log("Failed to write the Desktop partition.");
+        rc = 1;
+        goto End;
+    }
+
     PROGRESS_BAR_SET_POS(PT_WRITE_STG1_IMG);
     Log("Writing Boot Image ............................. ");
     if (WriteGrubStage1ToPhyDrive(hDrive, PartStyle) != 0)
@@ -2181,6 +2229,7 @@ int InstallFentoy2PhyDrive(PHY_DRIVE_INFO *pPhyDrive, int PartStyle, int TryId)
     DeviceIoControl(hDrive, IOCTL_DISK_UPDATE_PROPERTIES, NULL, 0, NULL, 0, &dwSize, NULL);
 
 End:
+    CloseHandle(desktop);
 
     PROGRESS_BAR_SET_POS(PT_MOUNT_VOLUME);
 
@@ -2840,7 +2889,7 @@ int UpdateFentoy2PhyDrive(PHY_DRIVE_INFO *pPhyDrive, int TryId)
 	CHAR DriveName[] = "?:\\";
 	CHAR DriveLetters[MAX_PATH] = { 0 };
 	CHAR BackBinFile[MAX_PATH];
-	UINT64 StartSector;
+	UINT64 StartSector, DesktopSector = 0;
 	UINT64 ReservedMB = 0;
 	MBR_HEAD BootImg;
 	MBR_HEAD MBR;
@@ -2903,6 +2952,51 @@ int UpdateFentoy2PhyDrive(PHY_DRIVE_INFO *pPhyDrive, int TryId)
 		ReservedMB = (pPhyDrive->SizeInBytes / 512 - (StartSector + FENTOY_EFI_PART_SIZE / 512)) / 2048;
 		Log("MBR Reserved Disk Space:%llu MB", (ULONGLONG)ReservedMB);
 	}
+
+    DesktopSector = StartSector + FENTOY_EFI_PART_SIZE / 512;
+    if (DesktopSector + FENTOY_DESKTOP_SECTORS > pPhyDrive->SizeInBytes / 512 ||
+        (pPhyDrive->PartStyle ?
+            (pGptInfo->PartTbl[2].StartLBA != DesktopSector ||
+             pGptInfo->PartTbl[2].LastLBA != DesktopSector + FENTOY_DESKTOP_SECTORS - 1 ||
+             pGptInfo->PartTbl[2].Attr != FENTOY_DESKTOP_ATTR ||
+             memcmp(pGptInfo->PartTbl[2].Name, L"FENTOYDESK", 11 * sizeof(WCHAR))) :
+            (MBR.PartTbl[2].StartSectorId != DesktopSector ||
+             MBR.PartTbl[2].SectorCount != FENTOY_DESKTOP_SECTORS ||
+             MBR.PartTbl[2].FsFlag != FENTOY_DESKTOP_MBR_TYPE)))
+    {
+        Log("Desktop partition missing. Back up your files before reinstalling Fentoy.");
+        CHECK_CLOSE_HANDLE(hDrive);
+        free(pGptInfo);
+        return 1;
+    }
+    {
+        LARGE_INTEGER pos;
+        BYTE *boot = VirtualAlloc(NULL, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        BOOL valid;
+        pos.QuadPart = DesktopSector * 512;
+        valid = boot && SetFilePointerEx(hDrive, pos, NULL, FILE_BEGIN) &&
+                ReadFile(hDrive, boot, 512, &dwSize, NULL) && dwSize == 512 &&
+                !memcmp(boot + 71, "FENTOYDESK ", 11);
+        if (boot) VirtualFree(boot, 0, MEM_RELEASE);
+        if (!valid)
+        {
+            Log("Could not verify the Desktop partition.");
+            CHECK_CLOSE_HANDLE(hDrive);
+            free(pGptInfo);
+            return 1;
+        }
+    }
+
+    {
+        HANDLE desktop = OpenDesktopImage();
+        if (desktop == INVALID_HANDLE_VALUE)
+        {
+            CHECK_CLOSE_HANDLE(hDrive);
+            free(pGptInfo);
+            return 1;
+        }
+        CloseHandle(desktop);
+    }
 
 	//Read Reserved Data
 	SetFilePointer(hDrive, 512 * 2040, NULL, FILE_BEGIN);
@@ -3075,6 +3169,23 @@ int UpdateFentoy2PhyDrive(PHY_DRIVE_INFO *pPhyDrive, int TryId)
     {
         rc = 1;
         goto End;
+    }
+
+    {
+        HANDLE desktop = OpenDesktopImage();
+        if (desktop == INVALID_HANDLE_VALUE)
+        {
+            rc = 1;
+            goto End;
+        }
+        bRet = WriteDesktopImage(desktop, hDrive, DesktopSector);
+        CloseHandle(desktop);
+        if (!bRet)
+        {
+            Log("Failed to refresh the Desktop partition.");
+            rc = 1;
+            goto End;
+        }
     }
 
 	bRet = TryWritePart2(hDrive, StartSector);

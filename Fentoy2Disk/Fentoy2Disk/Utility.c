@@ -745,7 +745,7 @@ int FentoyFillMBRLocation(UINT64 DiskSizeInBytes, UINT32 StartSectorId, UINT32 S
     return 0;
 }
 
-int FentoyFillMBR(UINT64 DiskSizeBytes, MBR_HEAD *pMBR, int PartStyle, UINT8 FsFlag)
+int FentoyFillMBR(UINT64 DiskSizeBytes, MBR_HEAD *pMBR, int PartStyle, UINT8 FsFlag, BOOL Desktop)
 {
     GUID Guid;
 	int ReservedValue;
@@ -803,6 +803,9 @@ int FentoyFillMBR(UINT64 DiskSizeBytes, MBR_HEAD *pMBR, int PartStyle, UINT8 FsF
 
 	Log("ReservedSector: %u", ReservedSector);
 
+    if (Desktop) ReservedSector += (UINT32)FENTOY_DESKTOP_SECTORS;
+    if (DiskSectorCount <= (UINT64)ReservedSector + FENTOY_EFI_PART_SIZE / 512 + 2048) return 1;
+
     //Part1
     PartStartSector = FENTOY_PART1_START_SECTOR;
 	PartSectorCount = DiskSectorCount - ReservedSector - FENTOY_EFI_PART_SIZE / 512 - PartStartSector;
@@ -818,6 +821,14 @@ int FentoyFillMBR(UINT64 DiskSizeBytes, MBR_HEAD *pMBR, int PartStyle, UINT8 FsF
 
     pMBR->PartTbl[1].Active = 0x00; 
     pMBR->PartTbl[1].FsFlag = 0xEF; // EFI System Partition
+
+    if (Desktop)
+    {
+        FentoyFillMBRLocation(DiskSizeBytes, PartStartSector + PartSectorCount,
+                             (UINT32)FENTOY_DESKTOP_SECTORS, pMBR->PartTbl + 2);
+        pMBR->PartTbl[2].Active = 0;
+        pMBR->PartTbl[2].FsFlag = FENTOY_DESKTOP_MBR_TYPE;
+    }
 
     pMBR->Byte55 = 0x55;
     pMBR->ByteAA = 0xAA;
@@ -912,7 +923,7 @@ int FentoyFillWholeGpt(UINT64 DiskSizeBytes, FENTOY_GPT_INFO *pInfo)
     return 0;
 }
 
-int FentoyFillGpt(UINT64 DiskSizeBytes, FENTOY_GPT_INFO *pInfo)
+int FentoyFillGpt(UINT64 DiskSizeBytes, FENTOY_GPT_INFO *pInfo, BOOL Desktop)
 {
     INT64 ReservedValue = 0;
     UINT64 ModSectorCount = 0;
@@ -932,6 +943,9 @@ int FentoyFillGpt(UINT64 DiskSizeBytes, FENTOY_GPT_INFO *pInfo)
     {
         ReservedSector += ReservedValue * 2048;
     }
+
+    if (Desktop) ReservedSector += FENTOY_DESKTOP_SECTORS;
+    if (DiskSectorCount <= ReservedSector + FENTOY_EFI_PART_SIZE / 512 + 2048) return 1;
 
     Part1SectorCount = DiskSectorCount - ReservedSector - (FENTOY_EFI_PART_SIZE / 512) - 2048;
 
@@ -984,6 +998,16 @@ int FentoyFillGpt(UINT64 DiskSizeBytes, FENTOY_GPT_INFO *pInfo)
     Table[1].LastLBA = Table[1].StartLBA + FENTOY_EFI_PART_SIZE / 512 - 1;
     Table[1].Attr = FENTOY_EFI_PART_ATTR;
     memcpy(Table[1].Name, L"FENTOYEFI", 9 * 2);
+
+    if (Desktop)
+    {
+        memcpy(&Table[2].PartType, &WindowsDataPartType, sizeof(GUID));
+        CoCreateGuid(&Table[2].PartGuid);
+        Table[2].StartLBA = Table[1].LastLBA + 1;
+        Table[2].LastLBA = Table[2].StartLBA + FENTOY_DESKTOP_SECTORS - 1;
+        Table[2].Attr = FENTOY_DESKTOP_ATTR;
+        memcpy(Table[2].Name, L"FENTOYDESK", 10 * sizeof(WCHAR));
+    }
 
 #if 0
 	memcpy(&(Table[2].PartType), &BiosGrubPartType, sizeof(GUID));

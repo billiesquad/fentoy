@@ -16,7 +16,6 @@ print_usage() {
     echo '   -s/-S       enable/disable secure boot support (default is enabled)'
     echo '   -g          use GPT partition style, default is MBR (only for install)'
     echo '   -L          Label of the 1st exfat partition (default is Fentoy)'
-    echo '   -n          try non-destructive installation (only for install)'
     echo '   -V, --version  print version information'
     echo ''
 }
@@ -141,6 +140,19 @@ if [ "$MODE" = "list" ]; then
     exit 0
 fi
 
+DESKTOP_SECTORS=983040
+if [ "$MODE" = install ] && [ -n "$NONDESTRUCTIVE" ]; then
+    vterr "The dedicated Desktop partition requires a fresh install."
+    exit 1
+fi
+sh ./tool/BootLibrary.sh verify || exit 1
+if [ "$MODE" = update ]; then
+    desktop_start_sector=$(sh ./tool/BootLibrary.sh locate "$DISK") || {
+        vterr "Desktop partition missing on $DISK. Back up your files before reinstalling Fentoy."
+        exit 1
+    }
+fi
+
 #check mountpoint
 check_umount_disk "$DISK"
 
@@ -233,6 +245,11 @@ if [ "$MODE" = "install" -a -z "$NONDESTRUCTIVE" ]; then
         exit 1
     fi
 
+    if [ "$((disk_sector_num / 2048 - RESERVE_SIZE_MB))" -lt 545 ]; then
+        vterr "Fentoy needs at least 545 MiB beyond the reserved space on $DISK."
+        exit 1
+    fi
+
     if [ -n "$RESERVE_SPACE" ]; then
         sum_size_mb=$(expr $RESERVE_SIZE_MB + $FENTOY_PART_SIZE_MB)
         reserve_sector_num=$(expr $sum_size_mb \* 2048)
@@ -298,11 +315,13 @@ if [ "$MODE" = "install" -a -z "$NONDESTRUCTIVE" ]; then
 
     if [ -n "$VTGPT" ]; then
         vtdebug "format_fentoy_disk_gpt $RESERVE_SIZE_MB $DISK $PARTTOOL ..."
-        format_fentoy_disk_gpt $RESERVE_SIZE_MB $DISK $PARTTOOL
+        format_fentoy_disk_gpt $RESERVE_SIZE_MB $DISK $PARTTOOL || exit 1
     else
         vtdebug "format_fentoy_disk_mbr $RESERVE_SIZE_MB $DISK $PARTTOOL ..."
-        format_fentoy_disk_mbr $RESERVE_SIZE_MB $DISK $PARTTOOL
+        format_fentoy_disk_mbr $RESERVE_SIZE_MB $DISK $PARTTOOL || exit 1
     fi
+
+    sh ./tool/BootLibrary.sh write "$DISK" "$desktop_start_sector" || exit 1
 
     # format part1
 
@@ -377,177 +396,9 @@ if [ "$MODE" = "install" -a -z "$NONDESTRUCTIVE" ]; then
     fi
 
     echo ""
-    sh ./tool/BootLibrary.sh "$DISK" || vterr "For the desktop, copy FentoyDesktop.tar to the USB data partition."
     vtinfo "Install Fentoy to $DISK successfully finished."
     echo ""
 
-elif [ "$MODE" = "install" -a -n "$NONDESTRUCTIVE" ]; then
-    vtdebug "non-destructive install Fentoy ..."
-
-    version=$(get_disk_fentoy_version $DISK)
-    if [ $? -eq 0 ]; then
-        if [ -z "$FORCE" ]; then
-            vtwarn "$DISK already contains a Fentoy with version $version."
-            vtwarn "You can not do and don not need non-destructive installation."
-            vtwarn ""
-            exit 1
-        fi
-    fi
-    
-    disk_sector_num=$(cat /sys/block/${DISK#/dev/}/size)
-    disk_size_gb=$(expr $disk_sector_num / 2097152)
-
-    if fentoycli partresize -t $DISK; then
-        OldStyle="GPT"
-    else
-        OldStyle="MBR"
-    fi
-
-    #Print disk info
-    echo "Disk : $DISK"
-    parted -s $DISK p 2>&1 | grep Model
-    echo "Size : $((disk_sector_num / 2048)) MiB"
-    echo "Style: $OldStyle"    
-    echo ''
-
-    vtwarn "Attention:"
-    vtwarn "Fentoy will try non-destructive installation on $DISK if possible."
-    echo ""
-
-    read -p 'Continue? (y/n) '  Answer
-    if [ "$Answer" != "y" ]; then
-        if [ "$Answer" != "Y" ]; then
-            exit 0
-        fi
-    fi
-
-    if [ $disk_sector_num -le $FENTOY_SECTOR_NUM ]; then  
-        vterr "No enough space in disk $DISK"
-        exit 1
-    fi
-
-    PART1=$(get_disk_part_name $DISK 1)  
-    PART2=$(get_disk_part_name $DISK 2)  
-
-    #Part1 size in MB aligned with 4KB
-    PART1_SECTORS=$(cat /sys/class/block/${PART1#/dev/}/size)
-    PART1_4K=$(expr $PART1_SECTORS / 8)
-    PART1_MB=$(expr $PART1_4K / 256)
-    PART1_NEW_MB=$(expr $PART1_MB - 32)
-
-    echo "$PART1 is ${PART1_MB}MiB"
-
-    #check partition layout
-    echo "check partition layout ..."
-    fentoycli partresize -c $DISK
-    vtRet=$?
-    if [ $vtRet -eq 0 ]; then
-        exit 1
-    else
-        # check and umount
-        check_umount_disk "$DISK"
-        sleep 1
-        check_umount_disk "$DISK"
-    
-        if [ $vtRet -eq 1 ]; then
-            echo "Free space enough, start install..."
-            part2_start_sector=$(expr $PART1_SECTORS + 2048)
-        elif [ $vtRet -eq 2 ]; then
-            echo "We need to shrink partition 1 firstly ..."
-            
-            PART1_BLKID=$(blkid $PART1)
-            blkid $PART1
-            
-            if echo $PART1_BLKID | grep -E -q -i 'TYPE=ntfs|TYPE=.ntfs'; then
-                echo "Partition 1 contains NTFS filesystem"
-                
-                which ntfsresize
-                if [ $? -ne 0 ]; then
-                    echo "###[FAIL] ntfsresize not found. Please install ntfs-3g package."
-                    exit 1
-                fi
-                
-                echo "ntfsfix -b -d $PART1 ..."
-                ntfsfix -b -d $PART1
-                
-                echo "ntfsresize --size ${PART1_NEW_MB}Mi $PART1 ..."
-                ntfsresize -f --size ${PART1_NEW_MB}Mi $PART1
-                if [ $? -ne 0 ]; then
-                    echo "###[FAIL] ntfsresize failed." 
-                    exit 1
-                fi
-            elif echo $PART1_BLKID | grep -E -q -i 'TYPE=ext[2-4]|TYPE=.ext[2-4]'; then
-                echo "Partition 1 contains EXT filesystem"
-                
-                which resize2fs
-                if [ $? -ne 0 ]; then
-                    echo "###[FAIL] resize2fs not found. Please install e2fsprogs package."
-                    exit 1
-                fi
-                
-                echo "e2fsck -f $PART1 ..."
-                e2fsck -f $PART1
-                
-                echo "resize2fs $PART1 ${PART1_NEW_MB}M ..."
-                resize2fs $PART1 ${PART1_NEW_MB}M
-                if [ $? -ne 0 ]; then
-                    echo "###[FAIL] resize2fs failed." 
-                    exit 1
-                fi
-            else
-                echo "###[FAIL] Unsupported filesystem in partition 1."
-                exit 1
-            fi
-            
-            sync
-            PART1_NEW_END_MB=$(expr $PART1_NEW_MB + 1)
-            part2_start_sector=$(expr $PART1_NEW_END_MB \* 2048)
-        fi
-    fi
-
-    vtinfo "writing data to disk part2_start=$part2_start_sector ..."
-    
-    dd status=none conv=fsync if=./boot/boot.img of=$DISK bs=1 count=440
-    
-    if [ "$OldStyle" = "GPT" ]; then
-        echo -en '\x22' | dd status=none of=$DISK conv=fsync bs=1 count=1 seek=92        
-        xzcat ./boot/core.img.xz | dd status=none iflag=fullblock conv=fsync of=$DISK bs=512 count=2014 seek=34
-        echo -en '\x23' | dd of=$DISK conv=fsync bs=1 count=1 seek=17908 status=none
-    else
-        xzcat ./boot/core.img.xz | dd status=none iflag=fullblock conv=fsync of=$DISK bs=512 count=2047 seek=1
-    fi
-    
-    xzcat ./fentoy/fentoy.disk.img.xz | dd status=none iflag=fullblock conv=fsync of=$DISK bs=512 count=$FENTOY_SECTOR_NUM seek=$part2_start_sector
-    
-    #test UUID
-    testUUIDStr=$(fentoy_gen_uuid | hexdump -C)
-    vtdebug "test uuid: $testUUIDStr"
-    
-    #disk uuid
-    fentoy_gen_uuid | dd status=none conv=fsync of=${DISK} seek=384 bs=1 count=16
-    
-    vtinfo "sync data ..."
-    sync
-    
-    vtinfo "esp partition processing ..."
-    if [ "$SECUREBOOT" != "YES" ]; then
-        fentoycli partresize -s $DISK $part2_start_sector
-    fi
-
-    vtinfo "update partition table $DISK $part2_start_sector ..."
-    fentoycli partresize -p $DISK $part2_start_sector
-    if [ $? -eq 0 ]; then
-        sync
-        echo ""
-        sh ./tool/BootLibrary.sh "$DISK" || vterr "For the desktop, copy FentoyDesktop.tar to the USB data partition."
-        vtinfo "Fentoy non-destructive installation on $DISK successfully finished."
-        echo ""
-    else
-        echo ""
-        vterr "Fentoy non-destructive installation on $DISK failed."
-        echo ""
-    fi
-    
 else
     vtdebug "update Fentoy ..."
     
@@ -584,6 +435,8 @@ else
             exit 0
         fi
     fi
+
+    sh ./tool/BootLibrary.sh write "$DISK" "$desktop_start_sector" || exit 1
 
     PART2=$(get_disk_part_name $DISK 2)
     SHORT_PART2=${PART2#/dev/}
@@ -647,7 +500,6 @@ else
 
 
     echo ""
-    sh ./tool/BootLibrary.sh "$DISK" || vterr "For the desktop, copy FentoyDesktop.tar to the USB data partition."
     vtinfo "Update Fentoy on $DISK successfully finished."
     echo ""
 

@@ -721,20 +721,68 @@ static int fentoy_mbr_need_update(fentoy_disk *disk, MBR_HEAD *mbr)
     return update;
 }
 
-/* Keep disk names out of shell syntax. Failure must not retry disk formatting. */
-static void install_boot_library(char *path)
+static int desktop_image_ready(void)
 {
     extern char **environ;
     pid_t pid, result;
     int status;
-    char *args[] = { "/bin/sh", "./tool/BootLibrary.sh", path, NULL };
-    if (posix_spawn(&pid, args[0], NULL, NULL, args, environ) == 0)
+    char *args[] = { "/bin/sh", "./tool/BootLibrary.sh", "verify", NULL };
+
+    if (posix_spawn(&pid, args[0], NULL, NULL, args, environ) != 0)
+        return 0;
+    do { result = waitpid(pid, &status, 0); } while (result < 0 && errno == EINTR);
+    return result == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+static int write_desktop_image(int disk, uint64_t sector)
+{
+    int image, ok = 0;
+    struct stat status;
+    uint64_t total = 0;
+    ssize_t count;
+    char *data = NULL;
+    off_t offset = sector * 512;
+
+    image = open("./FentoyDesktop.img", O_RDONLY | O_NOFOLLOW);
+    if (image < 0) return 0;
+    if (fstat(image, &status) || !S_ISREG(status.st_mode) ||
+        status.st_size != FENTOYDESK_PART_BYTES)
+        goto done;
+    data = malloc(SIZE_1MB);
+    if (!data || lseek(disk, offset, SEEK_SET) != offset)
+        goto done;
+    while (total < FENTOYDESK_PART_BYTES)
     {
-        do { result = waitpid(pid, &status, 0); } while (result < 0 && errno == EINTR);
-        if (result == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0)
-            return;
+        do { count = read(image, data, SIZE_1MB); } while (count < 0 && errno == EINTR);
+        if (count != SIZE_1MB || write(disk, data, count) != count)
+            goto done;
+        total += count;
     }
-    vlog("Desktop setup incomplete. Copy FentoyDesktop.tar to the USB data partition.\n");
+    ok = fsync(disk) == 0;
+done:
+    free(data);
+    close(image);
+    return ok;
+}
+
+static int has_desktop_partition(fentoy_disk *disk)
+{
+    FENTOY_GPT_INFO *gpt = &disk->fentoydata.gptinfo;
+    uint64_t start = disk->fentoydata.part2_start_sector + FENTOYEFI_PART_SECTORS;
+    uint64_t sectors = FENTOYDESK_PART_BYTES / 512;
+
+    if (start + sectors > disk->size_in_byte / 512)
+        return 0;
+    if (disk->fentoydata.partition_style == GPT_PART_STYLE)
+    {
+        FENTOY_GPT_PART_TBL *part = &gpt->PartTbl[2];
+        static const uint16_t name[] = {'F','E','N','T','O','Y','D','E','S','K',0};
+        return part->StartLBA == start && part->LastLBA == start + sectors - 1 &&
+               part->Attr == FENTOYDESK_PART_ATTR && !memcmp(part->Name, name, sizeof(name));
+    }
+    return gpt->MBR.PartTbl[2].StartSectorId == start &&
+           gpt->MBR.PartTbl[2].SectorCount == sectors &&
+           gpt->MBR.PartTbl[2].FsFlag == FENTOYDESK_MBR_TYPE;
 }
 
 static void * fentoy_update_thread(void *data)
@@ -779,6 +827,14 @@ static void * fentoy_update_thread(void *data)
     g_current_progress = PT_FORMAT_PART2;
 
     vlog("Formatting part2 EFI ...\n");
+
+    if (!has_desktop_partition(disk) || !desktop_image_ready() ||
+        !write_desktop_image(fd, disk->fentoydata.part2_start_sector + FENTOYEFI_PART_SECTORS))
+    {
+        vlog("Desktop partition missing or Desktop image write failed.\n");
+        goto err;
+    }
+
     if (0 != fentoy_write_efipart(fd, disk->fentoydata.part2_start_sector * 512, thread->secure_boot))
     {
         vlog("Failed to format part2 efi ...\n");
@@ -848,7 +904,6 @@ static void * fentoy_update_thread(void *data)
     g_current_progress = PT_SYNC_DATA2;
 
     vlog("====================================\n");
-    install_boot_library(disk->disk_path);
     vlog("====== fentoy update success ======\n");
     vlog("====================================\n");
     goto end;
@@ -883,6 +938,12 @@ static void * fentoy_install_thread(void *data)
     fd = thread->diskfd;
     disk = thread->disk;
 
+    if (!desktop_image_ready())
+    {
+        vlog("Desktop image missing or invalid. Extract the complete installer archive.\n");
+        goto err;
+    }
+
     g_current_progress = PT_PRAPARE_FOR_CLEAN;
     vdebug("check disk %s\n", disk->disk_name);
     if (fentoy_is_disk_mounted(disk->disk_path))
@@ -914,6 +975,7 @@ static void * fentoy_install_thread(void *data)
     {
         vdebug("Fill GPT part table\n");
         gpt = zalloc(sizeof(FENTOY_GPT_INFO));
+        if (!gpt) goto err;
         fentoy_fill_gpt(disk->size_in_byte, thread->reserveBytes, thread->align4kb, gpt);
         Part1StartSector = gpt->PartTbl[0].StartLBA;
         Part1SectorCount = gpt->PartTbl[0].LastLBA - Part1StartSector + 1;
@@ -950,6 +1012,12 @@ static void * fentoy_install_thread(void *data)
     if (0 != fentoy_write_efipart(fd, Part2StartSector * 512, thread->secure_boot))
     {
         vlog("Failed to format part2 efi ...\n");
+        goto err;
+    }
+
+    if (!write_desktop_image(fd, Part2StartSector + FENTOYEFI_PART_SECTORS))
+    {
+        vlog("Failed to write the Desktop partition.\n");
         goto err;
     }
 
@@ -1001,7 +1069,7 @@ static void * fentoy_install_thread(void *data)
 
     if (thread->partstyle)
     {
-        fentoy_write_gpt_part_table(fd, disk->size_in_byte, gpt);
+        if (fentoy_write_gpt_part_table(fd, disk->size_in_byte, gpt)) goto err;
     }
     else
     {
@@ -1023,7 +1091,6 @@ static void * fentoy_install_thread(void *data)
 
 
     vlog("====================================\n");
-    install_boot_library(disk->disk_path);
     vlog("====== fentoy install success ======\n");
     vlog("====================================\n");
     goto end;
@@ -1197,7 +1264,8 @@ static int fentoy_api_install(struct mg_connection *conn, FENTOY_JSON *json)
         return 0;
     }
 
-    if ((reserveBytes + FENTOYEFI_PART_BYTES * 2) > disk->size_in_byte)
+    if (reserveBytes > disk->size_in_byte ||
+        disk->size_in_byte - reserveBytes < FENTOYDESK_PART_BYTES + 65ULL * SIZE_1MB)
     {
         vlog("reserve space %llu is too big for disk %s %llu\n", (_ull)reserveBytes, path, (_ull)disk->size_in_byte);
         fentoy_json_result(conn, FENTOY_JSON_INVALID_RSV_RET);
@@ -1306,6 +1374,13 @@ static int fentoy_api_update(struct mg_connection *conn, FENTOY_JSON *json)
     if (disk->fentoydata.fentoy_valid == 0)
     {
         vlog("disk %s is not fentoy disk\n", diskname);
+        fentoy_json_result(conn, FENTOY_JSON_FAILED_RET);
+        return 0;
+    }
+
+    if (!has_desktop_partition(disk))
+    {
+        vlog("Desktop partition missing. Back up your files before reinstalling Fentoy.\n");
         fentoy_json_result(conn, FENTOY_JSON_FAILED_RET);
         return 0;
     }

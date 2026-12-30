@@ -43,7 +43,7 @@ def digest(path):
     return value.hexdigest()
 
 
-def fetch(args, transfer=None, binary=None, verify=None):
+def fetch(args, transfer=None, binary=None, verify=None, acquire=None):
     """Use the same staging and verification for desktop, boot and CLI downloads."""
     item = next((entry for entry in catalog() if entry['id'] == args.image), None)
     if not item:
@@ -68,29 +68,31 @@ def fetch(args, transfer=None, binary=None, verify=None):
         if target.stat().st_size != item['bytes'] or digest(target) != expected:
             raise ValueError('A different file already exists. Choose a different folder.')
     else:
-        binary = binary or shutil.which('aria2c')
-        if not binary:
-            raise ValueError('Install aria2 and put aria2c on PATH. See https://aria2.github.io/')
         have = partial.stat().st_size if partial.exists() else 0
-        if have > item['bytes'] or (have == item['bytes'] and not control.exists()
-                                    and digest(partial) != expected):
+        if have > item['bytes']:
             raise ValueError('Invalid partial file. Choose a new folder or move the .part file.')
         if shutil.disk_usage(str(dest)).free < item['bytes'] - have:
             raise ValueError('Insufficient free space on the destination.')
         if have != item['bytes'] or control.exists():
-            command = [binary, '--no-conf=true', '--continue=true', '--file-allocation=none',
-                       '--allow-overwrite=false', '--auto-file-renaming=false',
-                       '--check-certificate=true', '--max-tries=4', '--retry-wait=3',
-                       '--max-connection-per-server=4', '--split=4', '--min-split-size=8M',
-                       '--check-integrity=true', '--checksum=sha-256=' + expected,
-                       '--dir=' + str(dest), '--out=' + partial.name, item['url']]
-            if transfer:
-                result = transfer(command, item['bytes'])
+            if acquire:
+                acquire(item['url'], partial, item['bytes'], expected)
             else:
-                result = subprocess.run(command, stdout=sys.stderr)
-            if result.returncode:
-                raise ValueError('aria2c stopped (exit {}). Retry to resume, or use a clean folder '
-                                 'after a checksum error.'.format(result.returncode))
+                binary = binary or shutil.which('aria2c')
+                if not binary:
+                    raise ValueError('Install aria2c for CLI downloads, or use HTTP in the Image Library.')
+                command = [binary, '--no-conf=true', '--continue=true', '--file-allocation=none',
+                           '--allow-overwrite=false', '--auto-file-renaming=false',
+                           '--check-certificate=true', '--max-tries=4', '--retry-wait=3',
+                           '--max-connection-per-server=4', '--split=4', '--min-split-size=8M',
+                           '--check-integrity=true', '--checksum=sha-256=' + expected,
+                           '--dir=' + str(dest), '--out=' + partial.name, item['url']]
+                if transfer:
+                    result = transfer(command, item['bytes'])
+                else:
+                    result = subprocess.run(command, stdout=sys.stderr)
+                if result.returncode:
+                    raise ValueError('aria2c stopped (exit {}). Retry to resume, or use a clean folder '
+                                     'after a checksum error.'.format(result.returncode))
         if verify:
             verify()
         # A partial stays out of the boot menu until both checks pass.

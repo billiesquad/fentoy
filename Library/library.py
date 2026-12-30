@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import webbrowser
 
-from transfer import ROOT, Transfer, tools
+from transfer import ROOT, Transfer, aria_binary, tools
 
 BOOT = sys.platform.startswith('linux') and Path('/run/fentoy-library').exists()
 if BOOT:
@@ -135,14 +135,24 @@ class Library:
                 link = label(card, 'rayelinux.com/en/download/', 9, GREEN, cursor='hand2')
                 link.pack(side='left', padx=4)
                 link.bind('<Button-1>', lambda event, url=item['page']: self.terms(url))
-        self.status = label(main, 'Ready  ·  aria2c   /   SHA-256 verification', 10, GREEN, True,
+        engine = tk.Frame(main, bg=PAPER)
+        engine.pack(fill='x', pady=(3, 0))
+        label(engine, 'Downloader', 9, MUTED).pack(side='left', padx=(0, 7))
+        self.engine = ttk.Combobox(engine, values=('HTTP', 'aria2c') if aria_binary() else ('HTTP',),
+                                   width=10, state='readonly')
+        self.engine.set('HTTP')
+        self.engine.pack(side='left')
+        self.status = label(main, 'Ready  ·  SHA-256 verification', 10, GREEN, True,
                             wraplength=630, justify='left')
         self.status.pack(anchor='w', pady=(3, 5))
         bottom = tk.Frame(main, bg=PAPER)
         bottom.pack(fill='x')
         self.meter = ttk.Progressbar(bottom, maximum=100)
         self.meter.pack(side='left', fill='x', expand=True)
-        self.pause = button(bottom, 'Pause', self.cancel)
+        self.cancel_button = button(bottom, 'Cancel download', self.cancel)
+        self.cancel_button.config(state='disabled')
+        self.cancel_button.pack(side='right', padx=(8, 0))
+        self.pause = button(bottom, 'Pause', self.pause_download)
         self.pause.config(state='disabled')
         self.pause.pack(side='right', padx=(12, 0))
         if BOOT:
@@ -214,12 +224,17 @@ class Library:
             action(self)
 
     def progress(self, text, value):
-        self.events.put((self.display, text, value))
+        self.events.put((self.transfer_progress, text, value))
+
+    def transfer_progress(self, text, value):
+        if self.transfer and not self.transfer.stop.is_set():
+            self.display(text, value)
 
     def display(self, text, value):
         self.status.config(text=text, fg=GREEN)
-        if 'Checking' in text:
+        if text.startswith(('Checking SHA-256', 'Pausing', 'Canceling')):
             self.pause.config(state='disabled')
+            self.cancel_button.config(state='disabled')
         self.meter.stop()
         if value is None:
             self.meter.config(mode='indeterminate')
@@ -231,6 +246,7 @@ class Library:
         for action in self.actions + [self.browse]:
             action.config(state='disabled' if active else 'normal')
         self.place.config(state='disabled' if active else 'readonly')
+        self.engine.config(state='disabled' if active else 'readonly')
 
     def check(self):
         if self.transfer:
@@ -257,9 +273,10 @@ class Library:
         if not selected:
             messagebox.showinfo('Save to', 'Choose your Fentoy USB first.')
             return
-        self.transfer = Transfer(self.progress)
+        transfer = self.transfer = Transfer(self.progress, self.engine.get())
         self.busy(True)
         self.pause.config(state='normal')
+        self.cancel_button.config(state='normal')
         self.display('Preparing ' + item['name'] + '…', None)
 
         def fetch():
@@ -272,13 +289,10 @@ class Library:
             if BOOT and item['bytes'] >= 2**32 and live.call(
                     'findmnt', '-n', '-o', 'FSTYPE', '--target', str(folder)) == 'vfat':
                 raise ValueError('This image exceeds the FAT32 file limit. Choose an exFAT, ext4 or NTFS USB.')
-            record = None
+            transfer.check_stop()
             if BOOT and item['id'] == 'link':
                 recovery.remember(folder, item)
-                record = links.partial_path(folder, item).with_suffix('.resume.json')
-            path = self.transfer.download(item, folder, agreed)
-            if record and not record.is_symlink():
-                record.unlink(missing_ok=True)
+            path = transfer.download(item, folder, agreed)
             if not item['sha256']:
                 return 'Downloaded without a trusted checksum  ·  ' + Path(path).name
             if BOOT:
@@ -289,16 +303,25 @@ class Library:
     def finish(self, result, error):
         self.transfer = None
         self.pause.config(state='disabled')
+        self.cancel_button.config(state='disabled')
         self.busy(False)
         self.display(error or result, 0 if error else 100)
         if result and 'without a trusted checksum' in result:
             self.status.config(fg='#923a1e')
 
-    def cancel(self):
+    def pause_download(self):
         if self.transfer:
-            self.transfer.stop.set()
-            self.pause.config(state='disabled')
-            self.status.config(text='Pausing…')
+            self.transfer.interrupt()
+            self.display('Pausing…', None)
+
+    def cancel(self):
+        transfer = self.transfer
+        if transfer and messagebox.askyesno(
+                'Cancel download', 'Stop this download and discard its partial files?',
+                parent=self.app, default='no'):
+            if transfer is self.transfer and self.cancel_button['state'] == 'normal':
+                transfer.interrupt(discard=True)
+                self.display('Canceling…', None)
 
     def close(self):
         if self.transfer:

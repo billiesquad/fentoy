@@ -5,7 +5,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'Library'))
@@ -49,17 +48,16 @@ class LinkTests(unittest.TestCase):
         item['bytes'] = len(self.data)
 
         class Fake:
-            def run(_, cmd, size):
-                self.assertEqual(cmd[-1], self.url)
+            def acquire(_, url, partial, size, digest):
+                self.assertEqual(url, self.url)
                 self.assertEqual(size, len(self.data))
-                name = next(arg[6:] for arg in cmd if arg.startswith('--out='))
-                (self.folder / name).write_bytes(self.data)
+                self.assertEqual(digest, expected)
+                partial.write_bytes(self.data)
 
             def verify(_):
                 pass
 
-        with patch.object(links.os, 'sync', create=True):
-            return links.download(item, self.folder, 'aria2c', Fake(), tools)
+        return links.download(item, self.folder, Fake(), tools)
 
     def test_verified_copy_and_collision(self):
         path = Path(self.transfer(self.sha))

@@ -251,13 +251,18 @@ const CHAR * GetBusTypeString(STORAGE_BUS_TYPE Type);
 int FentoyGetLocalBootImg(MBR_HEAD *pMBR);
 int GetHumanReadableGBSize(UINT64 SizeBytes);
 void TrimString(CHAR *String);
-int FentoyFillMBR(UINT64 DiskSizeBytes, MBR_HEAD *pMBR, int PartStyle, UINT8 FsFlag);
-int FentoyFillGpt(UINT64 DiskSizeBytes, FENTOY_GPT_INFO *pInfo);
+int FentoyFillMBR(UINT64 DiskSizeBytes, MBR_HEAD *pMBR, int PartStyle, UINT8 FsFlag, BOOL Desktop);
+int FentoyFillGpt(UINT64 DiskSizeBytes, FENTOY_GPT_INFO *pInfo, BOOL Desktop);
 BOOL IsFentoyLogicalDrive(CHAR DriveLetter);
 int GetRegDwordValue(HKEY Key, LPCSTR SubKey, LPCSTR ValueName, DWORD *pValue);
 int GetPhysicalDriveCount(void);
 BOOL FentoyPhydriveMatch(PHY_DRIVE_INFO* pPhyDrive);
 int GetAllPhysicalDriveInfo(PHY_DRIVE_INFO *pDriveList, DWORD *pDriveCount);
+#define FENTOY_DESKTOP_SECTORS (480ULL * 2048)
+#define FENTOY_DESKTOP_ATTR 0xC000000000000000ULL
+#define FENTOY_DESKTOP_MBR_TYPE 0x1C
+HANDLE OpenDesktopImage(void);
+BOOL WriteDesktopImage(HANDLE image, HANDLE drive, UINT64 sector);
 BOOL InstallBootLibrary(int drive);
 int GetPhyDriveByLogicalDrive(int DriveLetter, UINT64*Offset);
 int GetFentoyVerInPhyDrive(const PHY_DRIVE_INFO *pDriveInfo, UINT64 Part2StartSector, CHAR *VerBuf, size_t BufLen, BOOL *pSecureBoot);

@@ -6,7 +6,7 @@ mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t tmpfs -o mode=0755 tmpfs /stage
-mkdir /stage/probe /stage/lower /stage/upper /stage/work
+mkdir /stage/probe /stage/desktop /stage/lower /stage/upper /stage/work
 payload=FentoyDesktop.tar
 fail() {
     echo "$1" | tee /dev/console
@@ -18,14 +18,16 @@ for driver in loop overlay squashfs ahci nvme virtio_pci virtio_blk virtio_scsi 
     /sbin/modprobe "$driver" 2>/dev/null || true
 done
 
-# F5 is launched only from Fentoy. Locate the file alongside its FENTOYEFI partition.
+# Find the Fentoy EFI, data, and desktop partitions on the same drive.
 # Fail on ambiguity instead of using a second USB's desktop or download directory.
 for attempt in $(seq 1 36); do
     chosen=
     for part in /sys/class/block/*; do
         [ "$(cat "$part/partition" 2>/dev/null)" = 1 ] || continue
         dev=${part##*/}
-        case "$dev" in *p1) efi="${dev%p1}p2";; *) efi="${dev%1}2";; esac
+        stem=${dev%1}
+        efi=${stem}2
+        desktop=${stem}3
         [ "$(/sbin/blkid -s LABEL -o value "/dev/$efi" 2>/dev/null)" = FENTOYEFI ] || continue
         fs=$(/sbin/blkid -s TYPE -o value "/dev/$dev" 2>/dev/null) || continue
         opts=ro,nodev,nosuid,noexec
@@ -36,12 +38,19 @@ for attempt in $(seq 1 36); do
             *) continue;;
         esac
         mount -t "$fs" -o "$opts" "/dev/$dev" /stage/probe || continue
-        if [ -f "/stage/probe/$payload" ] && [ ! -L "/stage/probe/$payload" ]; then
+        desktop_dev=
+        if [ "$(/sbin/blkid -s LABEL -o value "/dev/$desktop" 2>/dev/null)" = FENTOYDESK ] &&
+           mount -t vfat -o ro,nosuid,nodev,noexec "/dev/$desktop" /stage/desktop; then
+            if [ -f "/stage/desktop/$payload" ]; then desktop_dev=$desktop; fi
+            umount /stage/desktop
+        fi
+        if [ -n "$desktop_dev" ] || { [ -f "/stage/probe/$payload" ] && [ ! -L "/stage/probe/$payload" ]; }; then
             if [ -n "$chosen" ]; then
                 umount /stage/probe
                 fail 'More than one Fentoy Desktop drive found. Disconnect the extra drive and retry.'
             fi
             chosen=$dev
+            chosen_desktop=$desktop_dev
             chosen_fs=$fs
             chosen_opts=$opts
         fi
@@ -53,8 +62,14 @@ done
 [ -n "$chosen" ] || fail "Could not read $payload from the Fentoy drive."
 mkdir -p "/stage/media/$chosen"
 mount -t "$chosen_fs" -o "$chosen_opts" "/dev/$chosen" "/stage/media/$chosen" || fail 'Could not mount the Fentoy drive.'
+archive="/stage/media/$chosen/$payload"
+if [ -n "$chosen_desktop" ]; then
+    mount -t vfat -o ro,nosuid,nodev,noexec "/dev/$chosen_desktop" /stage/desktop ||
+        fail 'Could not mount the Fentoy Desktop partition.'
+    archive="/stage/desktop/$payload"
+fi
 # The packer places root.squashfs first in a plain USTAR archive.
-loop=$(/sbin/losetup --read-only --find --show --offset 512 "/stage/media/$chosen/$payload")
+loop=$(/sbin/losetup --read-only --find --show --offset 512 "$archive")
 [ -b "$loop" ] || fail 'Could not attach the desktop filesystem.'
 mount -t squashfs -o ro "$loop" /stage/lower || fail 'Could not open the desktop filesystem. Check the download.'
 mount -t overlay -o lowerdir=/stage/lower,upperdir=/stage/upper,workdir=/stage/work overlay /newroot || fail 'Could not prepare desktop session.'
@@ -62,6 +77,12 @@ cp /fentoy-session /newroot/opt/library/session || fail 'Could not prepare sessi
 cp /fentoy-desktop.py /newroot/opt/library/desktop.py || fail 'Could not prepare the launcher.'
 cp /fentoy-desktop-apps.py /newroot/opt/library/desktop_apps.py || fail 'Could not prepare Firefox integration.'
 cp /fentoy-catalog.js /newroot/opt/library/library/catalog.js || fail 'Could not prepare the image catalog.'
+cp /fentoy-library.py /newroot/opt/library/library.py || fail 'Could not prepare the downloader.'
+cp /fentoy-transfer.py /newroot/opt/library/transfer.py || fail 'Could not prepare the downloader.'
+cp /fentoy-links.py /newroot/opt/library/links.py || fail 'Could not prepare the downloader.'
+cp /fentoy-maintenance.py /newroot/opt/library/maintenance.py || fail 'Could not prepare the downloader.'
+cp /fentoy-recovery.py /newroot/opt/library/recovery.py || fail 'Could not prepare the downloader.'
+cp /fentoy-tools.py /newroot/opt/library/fentoy-tools.py || fail 'Could not prepare the downloader.'
 mkdir -p "/newroot/mnt/$chosen"
 mount --move "/stage/media/$chosen" "/newroot/mnt/$chosen" || fail 'Could not attach the data drive.'
 echo "/dev/$chosen" >/stage/fentoy-boot-device

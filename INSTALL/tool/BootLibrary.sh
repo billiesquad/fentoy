@@ -1,57 +1,47 @@
 #!/bin/sh
-# Called only after a successful install or update. Leave existing files intact.
+# The package contains a fixed-size FAT32 image with the read-only live desktop.
 set -eu
-name=FentoyDesktop.tar
-digest=10be8e60bfc709d7111f6c8973af94ae85f616f3b9fdb5b9e270ebda67d3c403
-test -e "./$name" || test -L "./$name" || exit 0
-test -f "./$name" && test ! -L "./$name" || exit 1
-disk=$1
-case "$disk" in /dev/*) ;; *) exit 1 ;; esac
-test -b "$disk" || exit 1
-. ./tool/fentoy_lib.sh
-part=$(get_disk_part_name "$disk" 1)
-node=/sys/class/block/${part##*/}
-i=0
-while [ ! -b "$part" ] && [ "$i" -lt 6 ]; do
-    sleep 1
-    i=$((i + 1))
-done
-test -b "$part"
-test "$(readlink -f "$node/..")" = "$(readlink -f "/sys/class/block/${disk##*/}")"
-test "$(cat "$node/partition")" = 1
-test "$(cat "$node/start")" = 2048
-# Never write through an existing user mount or cross a link on the device.
-if findmnt -rn -S "$part" >/dev/null; then exit 1; fi
-fs=$(blkid -p -s TYPE -o value "$part")
-case "$fs" in exfat|vfat|ntfs|ext[234]|xfs) ;; *) exit 1 ;; esac
-dir=$(mktemp -d /tmp/fentoy-library.XXXXXXXX)
-tmp=
-mounted=no
-cleanup() {
-    if [ "$mounted" = yes ]; then
-        if [ -n "$tmp" ]; then rm -f -- "$tmp"; fi
-        umount "$dir" || exit 1
-    fi
-    rmdir "$dir"
+image=./FentoyDesktop.img
+sectors=983040
+digest=28e72f9dcfcfd9129f28beeb3b957b650fa6f34fc1541665eb59d3d30d8399a4
+verify() {
+    [ -f "$image" ] && [ ! -L "$image" ] &&
+    [ "$(stat -c '%s' "$image")" -eq "$((sectors * 512))" ] &&
+    printf '%s  %s\n' "$digest" "$image" | sha256sum -c - >/dev/null
 }
-trap cleanup EXIT
-trap 'exit 1' HUP INT TERM
-if ! mount -t "$fs" -o rw,nosuid,nodev,noexec "$part" "$dir"; then
-    [ "$fs" = exfat ] || exit 1
-    mount.exfat-fuse -o rw,nosuid,nodev,noexec "$part" "$dir"
-fi
-mounted=yes
-dest=$dir/$name
-test ! -L "$dest"
-if [ ! -e "$dest" ]; then
-    tmp=$(mktemp "$dir/.fentoy-library.XXXXXXXX")
-    cat "./$name" > "$tmp"
-    printf '%s  %s\n' "$digest" "$tmp" | sha256sum -c - >/dev/null
-    mv -nT -- "$tmp" "$dest"
-    test ! -e "$tmp"
-    tmp=
-else
-    test -f "$dest"
-    printf '%s  %s\n' "$digest" "$dest" | sha256sum -c - >/dev/null
-fi
-echo 'Fentoy Desktop ready.'
+case "${1:-}" in
+    verify)
+        if ! verify; then
+            echo "Desktop image missing or invalid. Extract the complete installer archive." >&2
+            exit 1
+        fi
+        ;;
+    write)
+        disk=$2
+        sector=$3
+        [ -b "$disk" ]
+        [ ! -e "/sys/class/block/${disk##*/}/partition" ]
+        case "$sector" in ''|*[!0-9]*) exit 1;; esac
+        [ "$sector" -ge 67584 ]
+        [ "$((sector + sectors))" -le "$(cat "/sys/class/block/${disk##*/}/size")" ]
+        if [ "$((sector % 8))" -eq 0 ]; then
+            dd if="$image" of="$disk" bs=4096 count="$((sectors / 8))" seek="$((sector / 8))" conv=fsync status=none
+        else
+            dd if="$image" of="$disk" bs=512 count="$sectors" seek="$sector" conv=fsync status=none
+        fi
+        echo 'Fentoy Desktop partition ready.'
+        ;;
+    locate)
+        disk=$2
+        # The writable data partition must not be used for desktop updates.
+        case "$disk" in *[0-9]) stem=${disk}p;; *) stem=$disk;; esac
+        efi="/sys/class/block/${stem##*/}2"
+        desktop="/sys/class/block/${stem##*/}3"
+        [ "$(cat "$desktop/size" 2>/dev/null)" = "$sectors" ]
+        start=$(cat "$desktop/start")
+        [ "$start" = "$(( $(cat "$efi/start") + $(cat "$efi/size") ))" ]
+        [ "$(blkid -p -s LABEL -o value "${stem}3")" = FENTOYDESK ]
+        printf '%s\n' "$start"
+        ;;
+    *) exit 1;;
+esac

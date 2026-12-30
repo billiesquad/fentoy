@@ -21,6 +21,12 @@ install -m 755 "$src/session" "$bootstrap/fentoy-session"
 install -m 644 "$src/desktop.py" "$bootstrap/fentoy-desktop.py"
 install -m 644 "$src/desktop_apps.py" "$bootstrap/fentoy-desktop-apps.py"
 install -m 644 "$src/../INSTALL/library/catalog.js" "$bootstrap/fentoy-catalog.js"
+install -m 644 "$src/library.py" "$bootstrap/fentoy-library.py"
+install -m 644 "$src/transfer.py" "$bootstrap/fentoy-transfer.py"
+install -m 644 "$src/links.py" "$bootstrap/fentoy-links.py"
+install -m 644 "$src/maintenance.py" "$bootstrap/fentoy-maintenance.py"
+install -m 644 "$src/recovery.py" "$bootstrap/fentoy-recovery.py"
+install -m 644 "$src/../INSTALL/fentoy-tools.py" "$bootstrap/fentoy-tools.py"
 for name in kmod blkid losetup; do
     command=$(chroot "$root" sh -c "command -v $name")
     real=$(chroot "$root" readlink -f "$command")
@@ -77,6 +83,11 @@ usr/include/*
 usr/share/man/*
 usr/share/doc/*
 usr/share/locale/*
+usr/lib/dri/*
+usr/lib/libLLVM*
+usr/lib/libgallium*
+lib/firmware/intel/ipu*
+lib/firmware/intel/vpu*
 lib/modules/*/kernel/drivers/media/*
 lib/modules/*/kernel/drivers/infiniband/*
 lib/modules/*/kernel/drivers/staging/*
@@ -84,5 +95,13 @@ EOF
 case "$out/" in "$root/"*) echo 'Output directory must be outside the Alpine root.' >&2; exit 1;; esac
 "$root/lib/ld-musl-x86_64.so.1" --library-path "$root/lib:$root/usr/lib" \
     "$root/usr/bin/mksquashfs" "$root" "$out/desktop.squashfs" -noappend -no-progress -comp zstd \
-    -b 131072 -Xcompression-level 4 -processors 5 -wildcards -ef "$root/tmp/desktop-excludes"
+    -b 262144 -Xcompression-level 8 -processors 5 -wildcards -ef "$root/tmp/desktop-excludes"
 python3 "$src/pack-desktop.py" "$out/desktop.squashfs" "$out/vmlinuz" "$out/desktop.initrd" "$out/FentoyDesktop.tar"
+# Prepare the dedicated partition image consumed by both installers.
+image=$(mktemp "$out/desktop-fat.XXXXXXXX")
+trap 'find "$bootstrap" -depth -delete; rm -f -- "$image"' EXIT
+truncate -s 480M "$image"
+mkfs.vfat -F 32 -s 8 -n FENTOYDESK -i f3260001 "$image"
+mcopy -i "$image" "$out/FentoyDesktop.tar" ::FentoyDesktop.tar
+mv -- "$image" "$out/FentoyDesktop.img"
+sha256sum "$out/FentoyDesktop.img"
