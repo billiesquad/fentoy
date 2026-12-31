@@ -55,6 +55,8 @@ class Library:
             app.minsize(720, 535)
         self.events = queue.Queue()
         self.transfer = None
+        self.active_download = None
+        self.paused_download = None
         self.devices = {}
         self.actions = []
         top = tk.Frame(app, bg=DARK, padx=24, pady=12)
@@ -262,7 +264,7 @@ class Library:
             self.display('Checking SHA-256…', None)
             self.background(check_file, self.finish)
 
-    def start(self, item):
+    def start(self, item, *, resuming=False):
         if self.transfer:
             return
         agreed = self.agree.get()
@@ -273,17 +275,20 @@ class Library:
         if not selected:
             messagebox.showinfo('Save to', 'Choose your Fentoy USB first.')
             return
-        transfer = self.transfer = Transfer(self.progress, self.engine.get())
+        engine = self.engine.get()
+        transfer = self.transfer = Transfer(self.progress, engine)
+        self.active_download = (item, selected, engine)
+        self.paused_download = None
         self.busy(True)
-        self.pause.config(state='normal')
+        self.pause.config(text='Pause', state='normal')
         self.cancel_button.config(state='normal')
-        self.display('Preparing ' + item['name'] + '…', None)
+        self.display(('Resuming ' if resuming else 'Preparing ') + item['name'] + '…', None)
 
         def fetch():
             folder = live.destination(selected, self.devices.get(selected)) if BOOT else Path(selected)
-            if item['id'] == 'link':
+            if item['id'] == 'link' and (not resuming or 'bytes' not in item):
                 previous_size = item.get('bytes')
-                links.measure(item)
+                links.measure(item, opener=transfer.open)
                 if previous_size is not None and previous_size != item['bytes']:
                     raise ValueError('The publisher changed this file. Review the current link before starting again.')
             if BOOT and item['bytes'] >= 2**32 and live.call(
@@ -301,8 +306,17 @@ class Library:
         self.background(fetch, self.finish)
 
     def finish(self, result, error):
+        transfer = self.transfer
+        if error and self.active_download and transfer.stop.is_set() and not transfer.discard:
+            item, folder, _ = self.active_download
+            self.paused_download = (item, folder, transfer.engine)
+            error = 'Paused. Select Resume to continue.'
         self.transfer = None
-        self.pause.config(state='disabled')
+        self.active_download = None
+        if self.paused_download:
+            self.pause.config(text='Resume', state='normal')
+        else:
+            self.pause.config(text='Pause', state='disabled')
         self.cancel_button.config(state='disabled')
         self.busy(False)
         self.display(error or result, 0 if error else 100)
@@ -313,6 +327,11 @@ class Library:
         if self.transfer:
             self.transfer.interrupt()
             self.display('Pausing…', None)
+        elif self.paused_download:
+            item, folder, engine = self.paused_download
+            self.folder.set(folder)
+            self.engine.set(engine)
+            self.start(item, resuming=True)
 
     def cancel(self):
         transfer = self.transfer

@@ -3,10 +3,10 @@
 <p align="center">Boot a USB, connect to Wi-Fi and download your next operating system.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/billiesquad/fentoy/releases/latest">Latest release · Fentoy 1.1.26</a></strong><br>
-  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.26/fentoy-1.1.26-windows.zip"><strong>Download for Windows (.zip)</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.26/fentoy-1.1.26-linux.tar.gz"><strong>Download for Linux (.tar.gz)</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.26/sha256.txt">SHA-256 checksums</a>
+  <strong><a href="https://github.com/billiesquad/fentoy/releases/latest">Latest release · Fentoy 1.1.28</a></strong><br>
+  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.28/fentoy-1.1.28-windows.zip"><strong>Download for Windows (.zip)</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.28/fentoy-1.1.28-linux.tar.gz"><strong>Download for Linux (.tar.gz)</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/billiesquad/fentoy/releases/download/1.1.28/sha256.txt">SHA-256 checksums</a>
 </p>
 
 Install Fentoy once, then copy ISO, WIM, IMG, VHD, VHDX or EFI files to the USB drive. Boot from it and choose an image. You can add or remove images later without rebuilding the drive.
@@ -15,10 +15,10 @@ Install Fentoy once, then copy ISO, WIM, IMG, VHD, VHDX or EFI files to the USB 
 
 | I want to… | Start here |
 | --- | --- |
-| Create or update a multiboot USB | **[Fentoy 1.1.26](#set-up-a-usb)** · Stable Windows and Linux packages above |
+| Create or update a multiboot USB | **[Fentoy 1.1.28](#set-up-a-usb)** · Stable Windows and Linux packages above |
 | Download and verify ISOs over Wi-Fi or Ethernet | **[Fentoy Library](#download-isos-with-fentoy-library)** · Built into F5 Tools · F8 shortcut · Download recovery |
 | Boot one Linux live ISO without a USB | **[Fentoy Side](#boot-without-a-usb)** · Standalone Windows and Linux app · 0.3.0 |
-| Check files or troubleshoot a Linux installation | **[Offline library and Linux Doctor](#manage-images-offline)** · Included in 1.1.26 |
+| Check files or troubleshoot a Linux installation | **[Offline library and Linux Doctor](#manage-images-offline)** · Included in 1.1.28 |
 
 > [!TIP]
 > **Raye Linux is our recommended desktop for compatible PCs.** This free Linux desktop keeps familiar Windows controls, including a Start menu, a centered taskbar and a file manager you can open with **Win + E**. You can try it from a USB drive before installing.
@@ -34,9 +34,9 @@ Install Fentoy once, then copy ISO, WIM, IMG, VHD, VHDX or EFI files to the USB 
 ## Set up a USB
 
 > [!WARNING]
-> **Install erases the selected drive.** Back up your files and check the drive name and capacity. Existing Fentoy USBs need one fresh install to create the desktop partition. Later updates can use **Update**. Boot with Secure Boot off.
+> **Install erases the selected drive.** Back up your files and check the drive name and capacity. USBs made with 1.1.26 can use **Update**. USBs made before the dedicated desktop partition need one fresh install. Boot with Secure Boot off.
 
-1. **Verify the archive.** Save [sha256.txt](https://github.com/billiesquad/fentoy/releases/download/1.1.26/sha256.txt) next to it and [check the download](#check-the-download). Extract the entire archive. Leave the included `FentoyDesktop.img` file beside the installer.
+1. **Verify the archive.** Save [sha256.txt](https://github.com/billiesquad/fentoy/releases/download/1.1.28/sha256.txt) next to it and [check the download](#check-the-download). Extract the entire archive. Leave the included `FentoyDesktop.img` file beside the installer.
 2. **Prepare the USB.** On Windows, run `Fentoy2Disk.exe` as administrator. On Linux, run `./fentoyctl devices` to identify the drive, then `sudo ./fentoyctl webui` and open [the local installer](http://127.0.0.1:24680).
 3. **Copy your images** to the USB data partition. Leave ISO files intact. If the publisher provides a SHA-256 digest, save it alongside the image as `filename.iso.sha256`.
 4. **Boot from the USB.** Press **/** to search the current menu or **M** to check the highlighted image. Press **Enter** to open the selected entry.
@@ -47,7 +47,7 @@ Boot your USB and choose **F5 → Image Library**, or press **F8** to open the d
 
 1. Choose **Wi-Fi** to join a network or use Ethernet.
 2. Select your USB data partition. **Featured** includes Raye Linux, Ubuntu Desktop, Debian, Arch Linux and Alpine Linux. **[Ultramarine 45](https://ultramarine-linux.org/download/)** offers Plasma, GNOME, niri and Xfce. Review [Raye’s download terms](https://www.rayelinux.com/en/download/) before accepting them.
-3. Choose **Download** to see progress, speed and estimated time remaining. **Pause** keeps your progress. **Cancel download** asks before removing the partial file. HTTP is the default. Choose **aria2c** to try segmented transfers from supported servers.
+3. Choose **Download** to see progress, speed and estimated time remaining. **Pause** keeps your progress. Select **Resume** on the same button to continue. **Cancel download** asks before removing the partial file. HTTP is the default. Choose **aria2c** to try segmented transfers from supported servers.
 4. Wait for **Verified**, then select **Restart**. Your new image appears in the boot menu. The file is in the USB’s `ISO/` folder.
 
 **Have a direct ISO URL?** Select **Download by link** and enter the HTTPS address and optional publisher SHA-256. With no trusted hash, a custom image is marked unverified. **Firefox** opens a full browser with tabs and its own download manager.
@@ -57,6 +57,8 @@ Boot your USB and choose **F5 → Image Library**, or press **F8** to open the d
 | [![F5 Tools](DOC/screenshots/library-tools.png)](DOC/screenshots/library-tools.png) | [![Featured images](DOC/screenshots/library-boot.png)](DOC/screenshots/library-boot.png) |
 
 [See Ultramarine editions, the download dialog and the browser](Library/README.md#inside-the-boot-library)
+
+On HP OMEN 17-an0xx systems booted in UEFI, Fentoy Desktop uses basic graphics automatically. For other PCs with a blank screen, try **F5 → Fentoy Desktop (basic graphics)**.
 
 The installer uses 480 MiB for a dedicated hidden FAT32 desktop partition. The visible data partition holds your ISOs. See the [Desktop guide](Library/DESKTOP.md) for setup, download recovery and supported filesystems.
 
@@ -81,12 +83,6 @@ The installer uses 480 MiB for a dedicated hidden FAT32 desktop partition. The v
 
 [Boot and removal guide](https://github.com/billiesquad/fentoy/blob/1.1.25/Side/README.md) · [Windows removal script](https://github.com/billiesquad/fentoy/blob/1.1.25/Side/Remove-FentoySide.ps1) · [Linux removal script](https://github.com/billiesquad/fentoy/blob/1.1.25/Side/remove-fentoy-side.sh)
 
-## Raye Linux edition
-
-The [Raye Linux edition](https://github.com/billiesquad/fentoy/releases/tag/1.1.26-raye) has a violet boot menu and matching desktop launcher. It includes the same installer and boot tools as standard Fentoy. The [Raye mark](https://www.rayelinux.com/assets/raye-mark.svg) belongs to its owners.
-
-[![Raye Linux edition boot menu in QEMU](DOC/screenshots/raye-menu.png)](https://github.com/billiesquad/fentoy/releases/tag/1.1.26-raye)
-
 ## Check the download
 
 Use the checksum file from the same release as your download. These examples use the stable USB installer.
@@ -94,7 +90,7 @@ Use the checksum file from the same release as your download. These examples use
 On Windows, run this in PowerShell and compare the result with the Windows entry in `sha256.txt`.
 
 ```powershell
-(Get-FileHash .\fentoy-1.1.26-windows.zip -Algorithm SHA256).Hash
+(Get-FileHash .\fentoy-1.1.28-windows.zip -Algorithm SHA256).Hash
 ```
 
 On Linux, run this in the download directory and confirm the archive is listed as **OK**.
@@ -105,7 +101,7 @@ sha256sum --ignore-missing -c sha256.txt
 
 ## Manage images offline
 
-In the extracted **1.1.26** folder, open **FentoyLibrary.html** in a desktop browser. Keep the `library` folder next to it. Files stay on your computer, and you can use the library without administrator rights.
+In the extracted **1.1.28** folder, open **FentoyLibrary.html** in a desktop browser. Keep the `library` folder next to it. Files stay on your computer, and you can use the library without administrator rights.
 
 - **Open folder** includes subfolders. You can also drop images and their matching `.sha256` files into the window. Adding a file with the same path replaces its earlier entry.
 - **Check all** processes images one at a time in 4 MiB chunks. You can stop the queue and keep completed results. **Duplicates** finds files with identical SHA-256 digests.
@@ -186,7 +182,7 @@ bash scripts/windows/build_vlnk.sh x64
 python3 scripts/scan_tree.py --git-tracked --text-only
 ```
 
-The [CI workflow](.github/workflows/ci.yml) scans tracked source files, builds Windows executables and checks their manifests. It also builds Linux and LiveCD packages in a CentOS 7 container and scans the unpacked artifacts. The signing job runs on `v*` tags. The 1.1.26 release includes SHA-256 checksums.
+The [CI workflow](.github/workflows/ci.yml) scans tracked source files, builds Windows executables and checks their manifests. It also builds Linux and LiveCD packages in a CentOS 7 container and scans the unpacked artifacts. The signing job runs on `v*` tags. The 1.1.28 release includes SHA-256 checksums.
 
 </details>
 

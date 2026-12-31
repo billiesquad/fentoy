@@ -57,7 +57,9 @@ def show_recovery(app):
                 icon='warning', default='cancel', parent=win):
             return
         win.destroy()
-        app.start(item)
+        if item.get('resume_engine'):
+            app.engine.set(item['resume_engine'])
+        app.start(item, resuming=True)
 
     def discard():
         selected = names.curselection()

@@ -23,11 +23,14 @@ class SecureRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, https(newurl))
 
 
-def request(url, probe=False):
+def request(url, probe=False, opener=None):
     headers = {'User-Agent': 'Fentoy/1.1.24', 'Accept-Encoding': 'identity'}
     if probe:
         headers['Range'] = 'bytes=0-0'
-    return build_opener(SecureRedirect).open(Request(https(url), headers=headers), timeout=12)
+    req = Request(https(url), headers=headers)
+    if opener is not None:
+        return opener(req)
+    return build_opener(SecureRedirect).open(req, timeout=12)
 
 
 def direct(url, sha, catalog):
@@ -50,8 +53,8 @@ def direct(url, sha, catalog):
     return dict(id='link', url=url, name=name, filename=name, sha256=sha)
 
 
-def measure(item):
-    with request(item['url'], probe=True) as response:
+def measure(item, opener=None):
+    with request(item['url'], probe=True, opener=opener) as response:
         if response.headers.get_content_type().startswith('text/'):
             raise ValueError('The link returned a web page. Use a direct ISO link.')
         if response.status == 206:

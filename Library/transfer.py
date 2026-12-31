@@ -1,20 +1,24 @@
 """GUI download backends, cancellation, and transfer rate reporting."""
 from collections import deque
+from contextlib import contextmanager
 from pathlib import Path
 import importlib.util
 import os
-from queue import Empty, Queue
+from queue import Empty, Queue, SimpleQueue
 import re
 import shutil
+import ssl
 import subprocess
 import threading
 import time
+from types import SimpleNamespace
 from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, Request
 
 import links
 import recovery
 
+ARIA_IDLE_START = 7
 ROOT = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('fentoy_tools', ROOT / 'fentoy-tools.py')
 tools = importlib.util.module_from_spec(spec)
@@ -53,6 +57,10 @@ class Interrupted(Exception):
     pass
 
 
+class AriaUnavailable(ValueError):
+    pass
+
+
 class Transfer:
     def __init__(self, report, engine='HTTP'):
         self.report = report
@@ -65,6 +73,47 @@ class Transfer:
     def interrupt(self, discard=False):
         self.discard = discard
         self.stop.set()
+
+    @contextmanager
+    def open(self, request, timeout=8):
+        reads = SimpleQueue()
+        results = SimpleQueue()
+
+        def fetch():
+            # Only the download thread writes the partial file. It can stop
+            # while this worker waits for the server or its socket timeout.
+            try:
+                with build_opener(links.SecureRedirect).open(request, timeout=timeout) as response:
+                    results.put(((response.status, response.headers), None))
+                    while (length := reads.get()) is not None:
+                        results.put((response.read1(length), None))
+            except Exception as error:
+                results.put((None, error))
+
+        def receive():
+            while True:
+                self.check_stop()
+                try:
+                    value, error = results.get(timeout=.1)
+                except Empty:
+                    continue
+                self.check_stop()
+                if error is not None:
+                    raise error
+                return value
+
+        def read1(length):
+            self.check_stop()
+            reads.put(length)
+            return receive()
+
+        self.check_stop()
+        threading.Thread(target=fetch, daemon=True).start()
+        try:
+            status, headers = receive()
+            yield SimpleNamespace(status=status, headers=headers, read1=read1)
+        finally:
+            reads.put(None)
 
     def check_stop(self):
         if self.stop.is_set():
@@ -106,7 +155,7 @@ class Transfer:
                 tag = validator_file.read_text(encoding='ascii')
                 if not re.fullmatch(r'"[\x21\x23-\x7e]*"', tag):
                     raise ValueError('Invalid download resume information. Cancel to discard the partial.')
-            headers = {'User-Agent': 'Fentoy/1.1.26', 'Accept-Encoding': 'identity'}
+            headers = {'User-Agent': 'Fentoy/1.1.28', 'Accept-Encoding': 'identity'}
             if offset:
                 headers['Range'] = f'bytes={offset}-'
                 if tag:
@@ -115,8 +164,7 @@ class Transfer:
             self.progress(offset, size)
             try:
                 request = Request(links.https(url), headers=headers)
-                with build_opener(links.SecureRedirect).open(request, timeout=8) as response:
-                    self.check_stop()
+                with self.open(request) as response:
                     end = size - 1
                     if response.status == 206:
                         match = re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)',
@@ -169,7 +217,7 @@ class Transfer:
     def aria(self, url, partial, size):
         binary = aria_binary()
         if not binary:
-            raise ValueError('aria2c is unavailable. Use HTTP for a fresh download.')
+            raise AriaUnavailable('aria2c is unavailable.')
         command = [binary, '--no-conf=true', '--continue=true', '--file-allocation=none',
                    '--allow-overwrite=false', '--auto-file-renaming=false',
                    '--check-certificate=true', '--max-tries=3', '--retry-wait=2',
@@ -179,7 +227,12 @@ class Transfer:
                    '--show-console-readout=true', '--truncate-console-readout=false',
                    '--auto-save-interval=1', '--enable-color=false', '--enable-rpc=false',
                    '--follow-torrent=false', '--follow-metalink=false',
-                   '--dir=' + str(partial.parent), '--out=' + partial.name, links.https(url)]
+                   '--user-agent=Fentoy/1.1.28', '--dir=' + str(partial.parent),
+                   '--out=' + partial.name]
+        ca_bundle = ssl.get_default_verify_paths().cafile
+        if ca_bundle:
+            command.append('--ca-certificate=' + ca_bundle)
+        command.append(links.https(url))
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         samples = Queue()
         with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -191,16 +244,24 @@ class Transfer:
             reader = threading.Thread(target=read_stats, daemon=True)
             reader.start()
             last = 0
-            last_update = time.monotonic()
+            last_update = started = time.monotonic()
             while True:
                 if self.stop.is_set():
                     if proc.poll() is None:
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=4)
-                        except subprocess.TimeoutExpired:
+                        if self.discard:
                             proc.kill()
+                        else:
+                            proc.terminate()
+                            try:
+                                proc.wait(timeout=4)
+                            except subprocess.TimeoutExpired:
+                                proc.kill()
                     self.check_stop()
+                if last == 0 and time.monotonic() - started >= ARIA_IDLE_START:
+                    if not partial.exists() or partial.stat().st_size == 0:
+                        if proc.poll() is None:
+                            proc.kill()
+                        raise AriaUnavailable('aria2c did not receive any data.')
                 try:
                     line = samples.get(timeout=.25)
                 except Empty:
@@ -219,30 +280,44 @@ class Transfer:
         if proc.returncode:
             reason = {3:'Image unavailable at the publisher.',9:'Insufficient space on the drive.',
                       32:'Checksum failed. Discard the incomplete file and retry.'}
-            raise ValueError(reason.get(proc.returncode,
-                             'Download stopped. Check the connection and retry.') + f' (aria2c {proc.returncode})')
+            raise AriaUnavailable(reason.get(proc.returncode,
+                                  'Download stopped. Check the connection and retry.')
+                                  + f' (aria2c {proc.returncode})')
 
     def acquire(self, url, partial, size, expected):
         self.check_stop()
         control = Path(str(partial) + '.aria2')
-        use_aria = self.engine == 'aria2c' or control.exists()
+        use_aria = self.engine == 'aria2c'
         if use_aria and not expected and not control.exists():
             self.report('Using HTTP for an image without a publisher checksum…', None)
             use_aria = False
         if use_aria:
-            if control.exists() and self.engine != 'aria2c':
-                self.report('Resuming an existing aria2c transfer…', None)
-            self.aria(url, partial, size)
-            with partial.open('r+b') as handle:
-                os.fsync(handle.fileno())
-        else:
-            self.http(url, partial, size, expected)
+            try:
+                self.aria(url, partial, size)
+            except (AriaUnavailable, OSError):
+                self.check_stop()
+                # aria2 can write segments out of order. An HTTP resume may
+                # only take over if there are no aria2 bytes to preserve.
+                if partial.exists() and partial.stat().st_size:
+                    raise
+                self.report('aria2c could not start. Switching to HTTPS…', None)
+            else:
+                with partial.open('r+b') as handle:
+                    os.fsync(handle.fileno())
+                return
+        if control.exists():
+            if partial.exists() and partial.stat().st_size:
+                raise ValueError('Select aria2c to resume this partial, or discard it in Recover downloads to start over with HTTPS.')
+            control.unlink()
+        self.engine = 'HTTP'
+        self.http(url, partial, size, expected)
 
     def download(self, item, folder, agreed):
         partial = recovery.partial_path(folder, item)
         record = partial.with_suffix('.resume.json')
         etag = partial.with_suffix('.http-etag')
         try:
+            self.check_stop()
             if item['id'] == 'link':
                 path = links.download(item, folder, self, tools)
             else:

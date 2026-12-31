@@ -65,7 +65,8 @@ def find(folder, catalog):
                     continue
             if (folder / item['filename']).exists() or path.stat().st_size > item['bytes']:
                 continue
-            found.append(item)
+            control = Path(str(path) + '.aria2')
+            found.append(dict(item, resume_engine='aria2c') if regular(control) and path.stat().st_size else item)
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             continue
     return found

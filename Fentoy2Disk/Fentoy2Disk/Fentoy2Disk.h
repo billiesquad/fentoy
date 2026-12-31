@@ -263,7 +263,6 @@ int GetAllPhysicalDriveInfo(PHY_DRIVE_INFO *pDriveList, DWORD *pDriveCount);
 #define FENTOY_DESKTOP_MBR_TYPE 0x1C
 HANDLE OpenDesktopImage(void);
 BOOL WriteDesktopImage(HANDLE image, HANDLE drive, UINT64 sector);
-BOOL InstallBootLibrary(int drive);
 int GetPhyDriveByLogicalDrive(int DriveLetter, UINT64*Offset);
 int GetFentoyVerInPhyDrive(const PHY_DRIVE_INFO *pDriveInfo, UINT64 Part2StartSector, CHAR *VerBuf, size_t BufLen, BOOL *pSecureBoot);
 int Fentoy2DiskInit(void);

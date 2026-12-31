@@ -514,8 +514,6 @@ int FentoyCLIMain(int argc, char** argv)
     }
 
 
-    if (ret == 0 && !InstallBootLibrary(pDrvInfo->PhyDrive))
-        Log("Copy FentoyLibrary-0.1.0.dat to the USB data partition for F8.");
 
 end:
     CHECK_FREE(pDrvInfo);
