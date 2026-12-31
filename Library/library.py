@@ -37,6 +37,92 @@ def button(parent, text, action, primary=False):
                      activebackground='#a8e7c2', activeforeground=INK)
 
 
+def background(events, task, done):
+    def work():
+        try:
+            result = task()
+        except Exception as exc:
+            events.put((done, None, str(exc)))
+        else:
+            events.put((done, result, None))
+    threading.Thread(target=work, daemon=True).start()
+
+
+def poll_events(events):
+    while True:
+        try:
+            callback, result, error = events.get_nowait()
+        except queue.Empty:
+            return
+        callback(result, error)
+
+
+def show_wifi(parent, connected=None):
+    existing = getattr(parent, 'wifi_window', None)
+    if existing is not None and existing.winfo_exists():
+        existing.lift()
+        return existing
+
+    win = parent.wifi_window = tk.Toplevel(parent, bg=WHITE, padx=22, pady=20)
+    win.title('Wi-Fi')
+    win.transient(parent)
+    win.bind('<Escape>', lambda _: win.destroy())
+    label(win, 'Wi-Fi', 15, GREEN, True).pack(anchor='w')
+    networks = ttk.Combobox(win, width=38, state='readonly')
+    networks.pack(fill='x', pady=8)
+    label(win, 'Password  ·  leave blank for open networks', 9, MUTED).pack(anchor='w')
+    key = ttk.Entry(win, show='•')
+    key.pack(fill='x', pady=6)
+    note = label(win, '', 9, MUTED, wraplength=340, justify='left')
+    note.pack(fill='x', pady=5)
+    events = queue.Queue()
+
+    def poll():
+        poll_events(events)
+        if win.winfo_exists():
+            win.after(100, poll)
+
+    def scanned(items, error):
+        scan.config(state='normal')
+        networks['values'] = items or ()
+        if networks.get() not in (items or []):
+            networks.set(items[0] if items else '')
+        connect.config(state='normal' if items else 'disabled')
+        note.config(text=error or ('Choose a network.' if items else 'No networks found. Check your adapter.'))
+
+    def refresh():
+        scan.config(state='disabled')
+        connect.config(state='disabled')
+        note.config(text='Scanning…')
+        background(events, live.wireless, scanned)
+
+    def joined(ssid, error):
+        if error is None:
+            if connected is not None:
+                connected()
+            win.destroy()
+        else:
+            scan.config(state='normal')
+            connect.config(state='normal')
+            note.config(text='Connection failed. Check the network and password.')
+
+    def join():
+        ssid, password = networks.get(), key.get()
+        key.delete(0, 'end')
+        note.config(text='Connecting…')
+        scan.config(state='disabled')
+        connect.config(state='disabled')
+        background(events, lambda: live.join(ssid, password), joined)
+
+    scan = button(win, 'Rescan', refresh)
+    scan.pack(side='left')
+    connect = button(win, 'Connect', join, True)
+    connect.pack(side='right')
+    refresh()
+    win.after(100, poll)
+    return win
+
+
 class Library:
     def __init__(self, app, desktop=False, mode=''):
         self.app = app
@@ -163,8 +249,6 @@ class Library:
             self.background(live.connection, self.update_connection)
             self.place.bind('<<ComboboxSelected>>', self.open_pending_tool)
             self.choose()
-            if mode == 'wifi':
-                app.after_idle(self.wifi)
         app.after(100, self.poll)
 
     def update_connection(self, state, error):
@@ -182,20 +266,12 @@ class Library:
             webbrowser.open(url)
 
     def background(self, task, done):
-        def work():
-            try:
-                result = task()
-            except Exception as exc:
-                self.events.put((done, None, str(exc)))
-            else:
-                self.events.put((done, result, None))
-        threading.Thread(target=work, daemon=True).start()
+        background(self.events, task, done)
 
     def poll(self):
-        while not self.events.empty():
-            callback, result, error = self.events.get()
-            callback(result, error)
-        self.app.after(100, self.poll)
+        poll_events(self.events)
+        if self.app.winfo_exists():
+            self.app.after(100, self.poll)
 
     def choose(self):
         if BOOT:
@@ -353,51 +429,7 @@ class Library:
             self.app.destroy()
 
     def wifi(self):
-        win = tk.Toplevel(self.app, bg=WHITE, padx=22, pady=20)
-        win.title('Wi-Fi')
-        win.transient(self.app)
-        win.grab_set()
-        label(win, 'Wi-Fi', 15, GREEN, True).pack(anchor='w')
-        networks = ttk.Combobox(win, width=38)
-        networks.pack(fill='x', pady=8)
-        label(win, 'Password  ·  leave blank for open networks', 9).pack(anchor='w')
-        key = ttk.Entry(win, show='•')
-        key.pack(fill='x', pady=6)
-        note = label(win, '', 9, MUTED, wraplength=340, justify='left')
-        note.pack(pady=5)
-
-        def scanned(items, error):
-            if win.winfo_exists():
-                scan.config(state='normal')
-                networks['values'] = items or ()
-                note.config(text=error or ('Choose a network.' if items else 'No networks found. Check your adapter.'))
-
-        def refresh():
-            scan.config(state='disabled')
-            note.config(text='Scanning…')
-            self.background(live.wireless, scanned)
-
-        def joined(ssid, error):
-            if win.winfo_exists():
-                if not error:
-                    self.link_state.config(text='Wi-Fi connected')
-                    win.destroy()
-                    return
-                connect.config(state='normal')
-                note.config(text='Connection failed. Check the network and password.' if error
-                            else 'Connected to ' + ssid)
-
-        def join():
-            ssid, password = networks.get(), key.get()
-            key.delete(0, 'end')
-            note.config(text='Connecting…')
-            connect.config(state='disabled')
-            self.background(lambda: live.join(ssid, password), joined)
-        scan = button(win, 'Rescan', refresh)
-        scan.pack(side='left')
-        connect = button(win, 'Connect', join, True)
-        connect.pack(side='right')
-        refresh()
+        show_wifi(self.app, lambda: self.link_state.config(text='Wi-Fi connected'))
 
 
 if __name__ == '__main__':

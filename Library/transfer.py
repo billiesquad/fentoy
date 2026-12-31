@@ -19,6 +19,8 @@ import links
 import recovery
 
 ARIA_IDLE_START = 7
+RATE_WINDOW = 10
+DATA_STALL = 3
 ROOT = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('fentoy_tools', ROOT / 'fentoy-tools.py')
 tools = importlib.util.module_from_spec(spec)
@@ -90,22 +92,24 @@ class Transfer:
             except Exception as error:
                 results.put((None, error))
 
-        def receive():
+        def receive(idle=None):
             while True:
                 self.check_stop()
                 try:
                     value, error = results.get(timeout=.1)
                 except Empty:
+                    if idle is not None:
+                        idle()
                     continue
                 self.check_stop()
                 if error is not None:
                     raise error
                 return value
 
-        def read1(length):
+        def read1(length, idle=None):
             self.check_stop()
             reads.put(length)
-            return receive()
+            return receive(idle)
 
         self.check_stop()
         threading.Thread(target=fetch, daemon=True).start()
@@ -129,7 +133,7 @@ class Transfer:
         if rate is None:
             if not self.samples or now - self.samples[-1][0] >= .2:
                 self.samples.append((now, done))
-            while len(self.samples) > 1 and now - self.samples[1][0] > 4:
+            while len(self.samples) > 1 and now - self.samples[1][0] > RATE_WINDOW:
                 self.samples.popleft()
             start, first = self.samples[0]
             rate = max(0, done - first) / (now - start) if now - start >= .6 else 0
@@ -190,13 +194,20 @@ class Transfer:
                             marker.write(etag)
                     with partial.open('ab' if offset else 'wb', buffering=512*1024) as output:
                         done = offset
+                        last_data = time.monotonic()
+
+                        def waiting():
+                            if time.monotonic() - last_data >= DATA_STALL:
+                                self.progress(done, size, 0)
+
                         while done < size:
                             self.check_stop()
-                            block = response.read1(min(256*1024, size-done))
+                            block = response.read1(min(256*1024, size-done), waiting)
                             if not block:
                                 raise ConnectionError('The server closed the connection early.')
                             output.write(block)
                             done += len(block)
+                            last_data = time.monotonic()
                             self.progress(done, size)
                         self.check_stop()
                         output.flush()

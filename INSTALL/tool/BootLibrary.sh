@@ -3,7 +3,7 @@
 set -eu
 image=./FentoyDesktop.img
 sectors=983040
-digest=a59fe227c24ec8501be15d12928f61b53f3247b124615e6dd5813bda2e205d76
+digest=94cee368f2009e017dea0e2d1344cbff8eba5b58121fa7051f2dbfd47468eb6d
 verify() {
     [ -f "$image" ] && [ ! -L "$image" ] &&
     [ "$(stat -c '%s' "$image")" -eq "$((sectors * 512))" ] &&

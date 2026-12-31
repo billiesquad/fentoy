@@ -47,7 +47,7 @@ class Desktop:
             ('Recover downloads', 'Resume a paused Library transfer.', lambda: self.tools('recover')),
             ('USB Doctor', 'Check the drive, verify images and export a report.', lambda: self.tools('doctor')),
             ('Terminal', 'Open a shell in the live session.', desktop_apps.terminal),
-            ('Wi-Fi', 'Join a wireless network.', lambda: self.tools('wifi')),
+            ('Wi-Fi', 'Join a wireless network.', self.wifi),
         ]
         rows = tk.Frame(hub, bg=BG)
         rows.pack(fill='x')
@@ -86,15 +86,16 @@ class Desktop:
             self.window.lift()
             if self.library.transfer:
                 return
-            if mode == 'wifi':
-                self.library.wifi()
-            elif mode in ('recover', 'doctor'):
+            if mode in ('recover', 'doctor'):
                 action = {'recover': library.maintenance.show_recovery,
                           'doctor': library.maintenance.show_doctor}[mode]
                 action(self.library)
             return
         self.window = tk.Toplevel(self.app)
         self.library = library.Library(self.window, desktop=True, mode=mode)
+
+    def wifi(self):
+        return library.show_wifi(self.app)
 
     def restart(self):
         if self.window and self.window.winfo_exists():
